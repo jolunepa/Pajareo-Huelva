@@ -1,4 +1,4 @@
-# Version v1.7 (el numero se calcula contando los commits desde el ultimo cambio de este archivo)
+# Version v1.7 con icono navideno. El numero se cuenta desde el ultimo cambio de este archivo: subir este archivo y resources/icon.png en el mismo commit.
 name: Crear APK
 on:
   push:
