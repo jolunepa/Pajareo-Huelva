@@ -1,3 +1,4 @@
+# Version v1.7 (el numero se calcula contando los commits desde el ultimo cambio de este archivo)
 name: Crear APK
 on:
   push:
