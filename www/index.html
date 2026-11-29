@@ -352,12 +352,13 @@ const au=b=>URLS[b.id]||(URLS[b.id]=URL.createObjectURL(b.file));
 window.loopT=b=>{const a=b.closest(".card").querySelector("audio");a.loop=!a.loop;b.textContent="🔁 Bucle: "+(a.loop?"sí":"no")};
 window.stopA=b=>{const a=b.closest(".card").querySelector("audio");a.pause();a.currentTime=0};
 function aves(){
-  const n=q.toLowerCase();
-  const l=LIB.filter(b=>b.name.toLowerCase().includes(n)).sort((a,b)=>a.name.localeCompare(b.name,"es"));
+  const n=sinT(q);
+  const l=LIB.filter(b=>sinT(b.name).includes(n)).sort((a,b)=>a.name.localeCompare(b.name,"es"));
   return `<h2>Sonidos de aves</h2><input type="file" id="fl" accept="audio/*" multiple style="display:none" onchange="saveFiles([...this.files]);this.value=''"><button class="b" onclick="$('#fl').click()">${LIB.length?"🔄 Actualizar sonidos":"📂 Cargar carpeta SONIDOS AVES"}</button><small class="mu">${LIB.length?"Si has añadido sonidos nuevos a la carpeta: pulsa, entra en la carpeta, selecciona todos los audios y acepta. Solo se guardan los nuevos (los que ya están se saltan, es rápido).":"Entra en la carpeta, selecciona todos los audios y acepta."} ${LIB.length} audios guardados.</small><div class="mu" style="margin:6px 0">${esc(SMSG)}</div><input id="sq" placeholder="Buscar por nombre común" value="${esc(q)}" oninput="q=this.value;render();const i=$('#sq');i.focus();i.setSelectionRange(q.length,q.length)">`+
   (l.map(b=>`<div class="card"><b>${esc(b.name)}</b><div class="sci">${esc(b.sci)}</div><audio controls preload="none" src="${au(b)}"></audio><div class="row"><button class="b" onclick="loopT(this)">🔁 Bucle: no</button><button class="b" onclick="stopA(this)">⏹ Stop</button></div></div>`).join("")||`<p class="mu">Todavía no hay audios. Pulsa el botón de arriba.</p>`);
 }
 function toast(t){let e=document.getElementById("toast");if(!e){e=document.createElement("div");e.id="toast";e.style.cssText="position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none";document.body.appendChild(e)}e.textContent=t;e.style.opacity=1;clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity=0,2000)}
+const sinT=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const navidad=()=>true;const navAplica=()=>document.documentElement.classList.toggle("navi",navidad());navAplica();
 const inocente=()=>{const d=new Date();return(d.getFullYear()===2026&&d.getMonth()===11&&d.getDate()===28)||String(typeof VER!=="undefined"?VER:"").startsWith("_")};
 window.cierraVid=()=>{const o=document.getElementById("vid");if(!o)return false;const v=o.querySelector("video");try{v.pause()}catch(e){}o.remove();return true};
@@ -988,7 +989,7 @@ const sFotos=e=>(SB[e.id]&&SB[e.id].length)?SB[e.id]:((SJ&&SJ[e.id])||[]);
 const sFoto=(e,i)=>sFotos(e)[i];
 const sTag=e=>{const t=SPT[e.t];return `<span style="display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;margin:4px 4px 0 0;background:${t[2]};color:${t[1]}">${t[0]}</span>`};
 const sCred=f=>f.seba?`<div class="mu" style="font-size:11px;margin:3px 0 6px">Foto: <a href="https://www.instagram.com/seba_wildlife" target="_blank" style="color:var(--ac)">Seba</a></div>`:`<div class="mu" style="font-size:10.5px;margin:3px 0 6px">Foto: ${esc(f.a)} · ${esc(f.l)} · <a href="${esc(f.u)}" target="_blank" style="color:var(--ac)">Wikimedia Commons</a></div>`;
-function sList(){const q=sq.trim().toLowerCase();let n=0;const h=SERP.map((e,i)=>({e,i})).filter(({e})=>(sc==="Todas"||(sc==="Venenosas"&&e.t==="v")||(sc==="Inofensivas"&&e.t!=="v"))&&(!q||(e.n+" "+e.s).toLowerCase().includes(q))).map(({e,i})=>{n++;const o=sopen===i,f0=sFoto(e,0);
+function sList(){const q=sinT(sq.trim());let n=0;const h=SERP.map((e,i)=>({e,i})).filter(({e})=>(sc==="Todas"||(sc==="Venenosas"&&e.t==="v")||(sc==="Inofensivas"&&e.t!=="v"))&&(!q||sinT(e.n+" "+e.s).includes(q))).map(({e,i})=>{n++;const o=sopen===i,f0=sFoto(e,0);
  return `<div class="card" onclick="sopen=${o?-1:i};document.getElementById('sl').innerHTML=sList()">`+
  (f0?`<img src="${esc(f0.f)}" loading="lazy" style="width:100%;height:190px;object-fit:cover;object-position:center 60%;border-radius:10px;display:block">${sCred(f0)}`:`<div style="height:90px;border-radius:10px;background:rgba(127,127,127,.12);display:flex;align-items:center;justify-content:center;font-size:30px">🐍</div>`)+
  `<b style="font-size:16px">${esc(e.n)}</b><br><small class="mu"><i>${esc(e.s)}</i></small><br>${sTag(e)}<span class="chip" style="font-size:12px;padding:2px 9px;min-width:0;display:inline-block;margin:4px 0 0">${e.tam}</span>`+
@@ -1002,7 +1003,7 @@ function serpientes(){return `<div class="card" style="background:#fff7e0;color:
 
 let hq="",hc="Todas",hopen=-1;
 const hSvg=(d)=>`<svg viewBox="0 0 70 70" style="width:100%;max-width:150px;fill:#0d0d0d"><g filter="url(#hr)">${d}</g></svg>`;
-function hList(){const f=hq.trim().toLowerCase();let n=0;const h=HU.map((e,i)=>({e,i})).filter(({e})=>(hc==="Todas"||e.c===hc||(hc==="Anfibios y reptiles"&&(e.c==="Anfibio"||e.c==="Reptil")))&&(!f||(e.n+" "+e.s+" "+e.c).toLowerCase().includes(f))).map(({e,i})=>{n++;const o=hopen===i;
+function hList(){const f=sinT(hq.trim());let n=0;const h=HU.map((e,i)=>({e,i})).filter(({e})=>(hc==="Todas"||e.c===hc||(hc==="Anfibios y reptiles"&&(e.c==="Anfibio"||e.c==="Reptil")))&&(!f||sinT(e.n+" "+e.s+" "+e.c).includes(f))).map(({e,i})=>{n++;const o=hopen===i;
  return `<div class="card" onclick="hopen=${o?-1:i};document.getElementById('hl').innerHTML=hList()"><div style="display:flex;gap:10px;align-items:center"><div style="width:64px;flex:none">${hSvg(e.dib[0][1])}</div><div><b>${esc(e.n)}</b><br><small class="mu"><i>${esc(e.s)}</i> · ${e.c}</small><br>${e.tags.map(t=>`<span class="chip" style="font-size:11px;padding:1px 7px;min-width:0;display:inline-block;margin:3px 3px 0 0">${esc(t)}</span>`).join("")}</div></div>`+
  (o?`<div onclick="event.stopPropagation()" style="margin-top:10px"><div style="display:flex;gap:8px;justify-content:center;background:rgba(127,127,127,.1);border-radius:10px;padding:8px">${e.dib.map(d=>`<div style="text-align:center;flex:1">${hSvg(d[1])}<small class="mu">${d[0]}</small></div>`).join("")}</div>${e.escala?`<small class="mu" style="display:block;text-align:center">Misma escala · cada 10 unidades del dibujo = 1 cm</small>`:""}`+
  (e.med?`<table style="width:100%;font-size:13px;margin:8px 0"><tr><th></th><th align="left">Mano</th><th align="left">Pie</th></tr>${e.med.map(m=>`<tr><td>${m[0]}</td><td>${m[1]}</td><td>${m[2]}</td></tr>`).join("")}</table>`:"")+
