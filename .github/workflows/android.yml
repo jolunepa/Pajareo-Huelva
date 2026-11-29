@@ -16,7 +16,7 @@ jobs:
       - name: Calcular version
         id: ver
         run: |
-          OFFSET=3
+          OFFSET=6
           BASE=$(git log -1 --format=%H -- .github/workflows/android.yml)
           K=$(( $(git rev-list --count "$BASE"..HEAD) + OFFSET ))
           MAJOR=$(( 1 + K / 9 ))
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm install
-      - run: npm install @capacitor/local-notifications@^6
+      - run: npm install @capacitor/local-notifications@^6 @capacitor-community/background-geolocation@1.2.26
       - name: Copiar motor ONNX
         run: |
           D=node_modules/onnxruntime-web/dist
