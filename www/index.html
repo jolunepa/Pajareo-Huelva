@@ -1013,4 +1013,68 @@ function huellas(){return `<svg width="0" height="0" style="position:absolute"><
 <div class="chips">${["Todas","Mamífero","Ave","Anfibios y reptiles"].map(c=>`<button class="chip${hc===c?" on":""}" onclick="hc='${c}';render()">${c==="Mamífero"?"Mamíferos":c==="Ave"?"Aves":c}</button>`).join("")}</div><div id="hl">${hList()}</div><small class="mu" style="display:block;margin:10px 0">Una sola huella no siempre basta para identificar al animal: fíjate también en el rastro, el terreno y el lugar.</small>`}
 let vtap=0;window.vt=()=>{vtap++;if(vtap>=7&&!S.huellas){S.huellas=true;keep();toast("Huellas desbloqueado");render()}};
 
+/* ===== Clave de acceso (solo versiones de pruebas) ===== */
+(function(){
+if(!String(VER).startsWith("_"))return;
+const FB={k:"AIzaSyCln9fY__kKaejZKfO4aYfVMnzt8TWg6Xw",db:"https://pajareo-huelva-1b0ec-default-rtdb.europe-west1.firebasedatabase.app"};
+const LS="ph_clave";
+const ld=()=>{try{return JSON.parse(localStorage.getItem(LS)||"null")}catch(e){return null}};
+const sv=o=>{try{localStorage.setItem(LS,JSON.stringify(o))}catch(e){}};
+const jf=async(u,o)=>{const r=await fetch(u,o);let j=null;try{j=await r.json()}catch(e){}return {ok:r.ok,st:r.status,j,et:r.headers.get("ETag")}};
+async function nueva(){const r=await jf("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key="+FB.k,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({returnSecureToken:true})});if(!r.ok)throw new Error("auth");return {uid:r.j.localId,rt:r.j.refreshToken,id:r.j.idToken}}
+async function renovar(rt){const r=await jf("https://securetoken.googleapis.com/v1/token?key="+FB.k,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(rt)});if(!r.ok)throw new Error("auth");return {uid:r.j.user_id,rt:r.j.refresh_token,id:r.j.id_token}}
+/* devuelve "ok" | "mala" | "usada" ; lanza error si no hay red */
+async function comprobar(clave,cred,reclamar){
+  const u=FB.db+"/claves/"+encodeURIComponent(clave)+".json?auth="+cred.id;
+  const g=await jf(u,{headers:{"X-Firebase-ETag":"true"}});
+  if(g.st===401||g.st===403)return "mala";
+  if(!g.ok)throw new Error("red");
+  if(!g.j||typeof g.j!=="object")return "mala";
+  const dueno=g.j.u||"";
+  if(dueno===cred.uid)return "ok";
+  if(dueno!=="")return "usada";
+  if(!reclamar)return "usada";
+  const p=await jf(u,{method:"PUT",headers:{"if-match":g.et,"Content-Type":"application/json"},body:JSON.stringify({u:cred.uid,n:g.j.n||""})});
+  if(p.ok)return "ok";
+  if(p.st===412||p.st===401||p.st===403)return "usada";
+  throw new Error("red");
+}
+const css=document.createElement("style");
+css.textContent="#gate{position:fixed;inset:0;z-index:99999;background:var(--bg,#f4f7f1);color:var(--tx,#1d2a1f);display:flex;align-items:center;justify-content:center;padding:24px;font-family:inherit}#gate .gc{width:100%;max-width:360px;text-align:center}#gate img{width:112px;height:112px;border-radius:24px;box-shadow:0 4px 16px #0003}#gate h1{font-size:22px;margin:16px 0 6px}#gate p{color:var(--mu,#5d6b5f);font-size:14px;margin:0 0 18px;line-height:1.4}#gate input{width:100%;box-sizing:border-box;padding:14px;font-size:17px;border:2px solid var(--ac,#2e8b3d);border-radius:12px;background:var(--card,#fff);color:inherit;text-align:center}#gate button{width:100%;margin-top:12px;padding:14px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:var(--ac,#2e8b3d);color:#fff}#gate button:disabled{opacity:.6}#gate .er{color:#c0392b;font-size:14px;margin-top:12px;min-height:18px}";
+document.head.appendChild(css);
+const g=document.createElement("div");g.id="gate";g.style.display="none";
+g.innerHTML='<div class="gc"><img src="icon-gate.png" alt=""><h1>Pajareo Huelva</h1><p>Introduce tu clave de acceso para usar la aplicación.</p><input id="gk" placeholder="Clave de acceso" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="gb">Entrar</button><div class="er" id="ge"></div></div>';
+document.body.appendChild(g);
+const msg=t=>{document.getElementById("ge").textContent=t||""};
+const abrir=()=>{g.style.display="flex"};
+const cerrar=()=>{g.style.display="none"};
+async function entrar(){
+  const b=document.getElementById("gb"),clave=document.getElementById("gk").value.trim();
+  if(!clave){msg("Escribe tu clave.");return}
+  b.disabled=true;msg("Comprobando…");
+  try{
+    const prev=ld();let cred;
+    try{cred=prev&&prev.rt?await renovar(prev.rt):await nueva()}catch(e){cred=await nueva()}
+    const r=await comprobar(clave,cred,true);
+    if(r==="ok"){sv({k:clave,uid:cred.uid,rt:cred.rt});cerrar();msg("")}
+    else if(r==="usada")msg("Esta clave ya está en uso en otro móvil. Pídele una nueva a José Antonio.");
+    else msg("Clave incorrecta. Revísala y vuelve a probar.");
+  }catch(e){msg("No hay conexión. Conéctate a internet para validar la clave.")}
+  b.disabled=false;
+}
+document.getElementById("gb").onclick=entrar;
+document.getElementById("gk").onkeydown=e=>{if(e.key==="Enter")entrar()};
+(async()=>{
+  const s=ld();
+  if(!s||!s.k||!s.uid){abrir();return}
+  /* ya aceptada: se usa sin red; si hay red, se revalida */
+  try{
+    const cred=await renovar(s.rt);
+    if(cred.uid!==s.uid){abrir();return}
+    sv({k:s.k,uid:cred.uid,rt:cred.rt});
+    const r=await comprobar(s.k,cred,false);
+    if(r!=="ok"){try{localStorage.removeItem(LS)}catch(e){}abrir();msg("Tu acceso ya no es válido. Introduce una clave.")}
+  }catch(e){}
+})();
+})();
 </script></body></html>
