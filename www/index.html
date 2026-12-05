@@ -547,8 +547,35 @@ function recibeLoc(o,pregunta){
 window.pegaTog=()=>{PEG.abierto=!PEG.abierto;render()};
 window.pegaOk=()=>{const t=($("#pegat")||{}).value||"";PEG.txt=t;const o=parseLoc(t);if(!o){toast("No encuentro ninguna localización en ese texto");return}PEG.abierto=false;PEG.txt="";recibeLoc(o,false)};
 function PEGAR(){return `<button class="b" style="background:var(--mu);margin-top:12px" onclick="pegaTog()">${PEG.abierto?"✖ Cerrar":"📋 Pegar localización recibida"}</button>`+(PEG.abierto?`<div class="card"><small class="mu">Copia el mensaje que te han enviado y pégalo aquí.</small><textarea id="pegat" rows="5" style="width:100%" oninput="PEG.txt=this.value">${esc(PEG.txt)}</textarea><button class="b" onclick="pegaOk()">➕ Añadir</button></div>`:"")}
+/* ===== Recibir un sonido desde otra app (Abrir con / Compartir) ===== */
+async function recibeAudio(url){
+  try{
+    const C=window.Capacitor;const src=C&&C.convertFileSrc?C.convertFileSrc(url):url;
+    const r=await fetch(src);if(!r.ok)throw new Error("lectura");const blob=await r.blob();
+    let nm="";try{nm=(window.PHShare&&window.PHShare.nombre())||""}catch(e){}
+    try{nm=decodeURIComponent(nm)}catch(e){}
+    if(!nm||/^(audio|document|primary|msf)?[:%0-9]*$/i.test(nm))nm="";
+    let ext=(nm.match(/\.([A-Za-z0-9]{2,5})$/)||[])[1]||({"audio/mpeg":"mp3","audio/mp4":"m4a","audio/x-m4a":"m4a","audio/ogg":"ogg","audio/wav":"wav","audio/x-wav":"wav","audio/aac":"aac","audio/opus":"opus","audio/flac":"flac"}[blob.type]||"mp3");
+    const base=(nm||"").replace(/\.[^.]+$/,"");const pr=base.split(/\s+[-–_]\s+/);
+    const w=document.createElement("div");w.id="rcv";
+    w.style.cssText="position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:24px;z-index:99997";
+    w.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#1d2a1f);border-radius:18px;padding:20px;width:100%;max-width:340px"><div style="font-size:34px;text-align:center">🎵</div><h2 style="margin:6px 0 4px;text-align:center;font-size:19px">Sonido recibido</h2><p style="margin:0 0 10px;text-align:center;color:var(--mu,#5d6b5f);font-size:14px">¿Lo guardo en tus sonidos de aves?</p><label class="mu" style="font-size:12px">Nombre del ave</label><input id="rcn" value="'+esc((pr[0]||"").trim())+'" placeholder="Ej. Abejaruco común"><label class="mu" style="font-size:12px">Nombre científico (opcional)</label><input id="rcs" value="'+esc((pr[1]||"").trim())+'" placeholder="Ej. Merops apiaster"><button class="b" id="rcok" style="margin-top:10px">💾 Guardar</button><button id="rcno" style="width:100%;padding:10px;border:0;background:none;color:var(--mu,#5d6b5f);font-size:15px">Cancelar</button></div>';
+    document.body.appendChild(w);
+    $("#rcno").onclick=()=>w.remove();
+    $("#rcok").onclick=async()=>{
+      const n=($("#rcn").value||"").trim(),sc=($("#rcs").value||"").trim();
+      if(!n){toast("Escribe el nombre del ave");return}
+      const fn=(n+(sc?" - "+sc:"")).replace(/[\\/:*?"<>|]/g,"_")+"."+ext;
+      try{const d=await IDB();const tx=d.transaction("a","readwrite");
+        tx.objectStore("a").put({id:fn,name:n,sci:sc,file:new File([blob],fn,{type:blob.type||"audio/mpeg"})});
+        await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+        w.remove();tab="aves";await loadLib();toast("✅ Guardado: "+n)}
+      catch(e){toast("No se ha podido guardar")}
+    };
+  }catch(e){toast("No he podido leer ese audio")}
+}
 (function(){const A=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;if(!A)return;
-  const h=u=>{if(u&&/^pajareohuelva:\/\//i.test(u))recibeLoc(parseLoc(u),true)};
+  const h=u=>{if(u&&/^pajareohuelva:\/\//i.test(u))recibeLoc(parseLoc(u),true);else if(u&&/^(content|file):/i.test(u))recibeAudio(u)};
   try{A.addListener("appUrlOpen",e=>h(e&&e.url));A.getLaunchUrl().then(r=>h(r&&r.url)).catch(()=>{})}catch(e){}
 })();
 
