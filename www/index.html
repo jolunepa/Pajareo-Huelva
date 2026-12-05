@@ -352,12 +352,25 @@ const au=b=>URLS[b.id]||(URLS[b.id]=URL.createObjectURL(b.file));
 window.loopT=b=>{const a=b.closest(".card").querySelector("audio");a.loop=!a.loop;b.textContent="🔁 Bucle: "+(a.loop?"sí":"no")};
 window.playA=b=>{const a=b.closest(".card").querySelector("audio");if(a.paused)a.play().catch(()=>{});else a.pause()};
 window.plB=(a,on)=>{const b=a.closest(".card").querySelectorAll(".row button")[1];if(b)b.textContent=on?"⏸ Pausa":"▶ Play"};
+window.shareA=async btn=>{
+  const id=btn.closest(".card").dataset.id;const b=LIB.find(x=>x.id===id);if(!b||!b.file){toast("No se ha podido compartir");return}
+  const f=b.file,P=window.Capacitor&&window.Capacitor.Plugins;
+  try{
+    if(P&&P.Filesystem&&P.Share){
+      const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
+      const nm=String(b.id).replace(/[\\/:*?"<>|]/g,"_");
+      const w=await P.Filesystem.writeFile({path:nm,data,directory:"CACHE"});
+      await P.Share.share({title:b.name,url:w.uri,dialogTitle:"Compartir sonido"});return}
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:b.name});return}
+    toast("Compartir no está disponible aquí")
+  }catch(e){if(e&&/cancel|abort/i.test(String(e.message||e)))return;toast("No se ha podido compartir")}
+};
 window.stopA=b=>{const a=b.closest(".card").querySelector("audio");a.pause();a.currentTime=0};
 function aves(){
   const n=q.toLowerCase();
   const l=LIB.filter(b=>b.name.toLowerCase().includes(n)).sort((a,b)=>a.name.localeCompare(b.name,"es"));
   return `<h2>Sonidos de aves</h2><input type="file" id="fl" accept="audio/*" multiple style="display:none" onchange="saveFiles([...this.files]);this.value=''"><button class="b" onclick="$('#fl').click()">${LIB.length?"🔄 Actualizar sonidos":"📂 Cargar carpeta SONIDOS AVES"}</button><small class="mu">${LIB.length?"Si has añadido sonidos nuevos a la carpeta: pulsa, entra en la carpeta, selecciona todos los audios y acepta. Solo se guardan los nuevos (los que ya están se saltan, es rápido).":"Entra en la carpeta, selecciona todos los audios y acepta."} ${LIB.length} audios guardados.</small><div class="mu" style="margin:6px 0">${esc(SMSG)}</div><input id="sq" placeholder="Buscar por nombre común" value="${esc(q)}" oninput="q=this.value;render();const i=$('#sq');i.focus();i.setSelectionRange(q.length,q.length)">`+
-  (l.map(b=>`<div class="card sa"><b>${esc(b.name)}</b><div class="sci">${esc(b.sci)}</div><audio controls preload="none" src="${au(b)}" onplay="plB(this,1)" onpause="plB(this,0)" onended="plB(this,0)"></audio><div class="row ra"><button class="b" onclick="loopT(this)">🔁 Bucle: no</button><button class="b" onclick="playA(this)">▶ Play</button><button class="b" onclick="stopA(this)">⏹ Stop</button></div></div>`).join("")||`<p class="mu">Todavía no hay audios. Pulsa el botón de arriba.</p>`);
+  (l.map(b=>`<div class="card sa" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><div class="sci">${esc(b.sci)}</div><audio controls controlsList="noplaybackrate" preload="none" src="${au(b)}" onplay="plB(this,1)" onpause="plB(this,0)" onended="plB(this,0)"></audio><div class="row ra"><button class="b" onclick="loopT(this)">🔁 Bucle: no</button><button class="b" onclick="playA(this)">▶ Play</button><button class="b" onclick="stopA(this)">⏹ Stop</button><button class="b" style="flex:0 0 46px;padding-left:0;padding-right:0" onclick="shareA(this)" aria-label="Compartir">📤</button></div></div>`).join("")||`<p class="mu">Todavía no hay audios. Pulsa el botón de arriba.</p>`);
 }
 function toast(t){let e=document.getElementById("toast");if(!e){e=document.createElement("div");e.id="toast";e.style.cssText="position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none";document.body.appendChild(e)}e.textContent=t;e.style.opacity=1;clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity=0,2000)}
 const navidad=()=>{const t=Date.now();return(t>=new Date(2026,11,1).getTime()&&t<new Date(2027,0,8).getTime())||String(typeof VER!=="undefined"?VER:"").startsWith("_")};const navAplica=()=>document.documentElement.classList.toggle("navi",navidad());navAplica();
