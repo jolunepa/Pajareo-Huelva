@@ -352,6 +352,23 @@ const au=b=>URLS[b.id]||(URLS[b.id]=URL.createObjectURL(b.file));
 window.loopT=b=>{const a=b.closest(".card").querySelector("audio");a.loop=!a.loop;b.textContent="🔁 Bucle: "+(a.loop?"sí":"no")};
 window.playA=b=>{const a=b.closest(".card").querySelector("audio");if(a.paused)a.play().catch(()=>{});else a.pause()};
 window.plB=(a,on)=>{const b=a.closest(".card").querySelectorAll(".row button")[1];if(b)b.textContent=on?"⏸ Pausa":"▶ Play"};
+window.renA=btn=>{
+  const id=btn.closest(".card").dataset.id;const b=LIB.find(x=>x.id===id);if(!b)return;
+  const w=document.createElement("div");
+  w.style.cssText="position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:24px;z-index:99997";
+  w.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#1d2a1f);border-radius:18px;padding:20px;width:100%;max-width:340px"><h2 style="margin:0 0 10px;text-align:center;font-size:19px">✏️ Cambiar nombre</h2><label class="mu" style="font-size:12px">Nombre del ave</label><input id="rnn" value="'+esc(b.name||"")+'"><label class="mu" style="font-size:12px">Nombre científico (opcional)</label><input id="rns" value="'+esc(b.sci||"")+'"><button class="b" id="rnok" style="margin-top:10px">💾 Guardar</button><button id="rnno" style="width:100%;padding:10px;border:0;background:none;color:var(--mu,#5d6b5f);font-size:15px">Cancelar</button></div>';
+  document.body.appendChild(w);
+  $("#rnno").onclick=()=>w.remove();
+  $("#rnok").onclick=async()=>{
+    const n=($("#rnn").value||"").trim(),sc=($("#rns").value||"").trim();
+    if(!n){toast("Escribe el nombre del ave");return}
+    try{const d=await IDB();const tx=d.transaction("a","readwrite");
+      tx.objectStore("a").put({...b,name:n,sci:sc});
+      await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+      w.remove();await loadLib();toast("✅ Nombre cambiado")}
+    catch(e){toast("No se ha podido cambiar")}
+  };
+};
 window.shareA=async btn=>{
   const id=btn.closest(".card").dataset.id;const b=LIB.find(x=>x.id===id);if(!b||!b.file){toast("No se ha podido compartir");return}
   const f=b.file,P=window.Capacitor&&window.Capacitor.Plugins;
@@ -370,7 +387,7 @@ function aves(){
   const n=sinT(q);
   const l=LIB.filter(b=>sinT(b.name).includes(n)).sort((a,b)=>a.name.localeCompare(b.name,"es"));
   return `<h2>Sonidos de aves</h2><input type="file" id="fl" accept="audio/*" multiple style="display:none" onchange="saveFiles([...this.files]);this.value=''"><button class="b" onclick="$('#fl').click()">${LIB.length?"🔄 Actualizar sonidos":"📂 Cargar carpeta SONIDOS AVES"}</button><small class="mu">${LIB.length?"Si has añadido sonidos nuevos a la carpeta: pulsa, entra en la carpeta, selecciona todos los audios y acepta. Solo se guardan los nuevos (los que ya están se saltan, es rápido).":"Entra en la carpeta, selecciona todos los audios y acepta."} ${LIB.length} audios guardados.</small><div class="mu" style="margin:6px 0">${esc(SMSG)}</div><input id="sq" placeholder="Buscar por nombre común" value="${esc(q)}" oninput="q=this.value;render();const i=$('#sq');i.focus();i.setSelectionRange(q.length,q.length)">`+
-  (l.map(b=>`<div class="card sa" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><div class="sci">${esc(b.sci)}</div><audio controls controlsList="noplaybackrate" preload="none" src="${au(b)}" onplay="plB(this,1)" onpause="plB(this,0)" onended="plB(this,0)"></audio><div class="row ra"><button class="b" onclick="loopT(this)">🔁 Bucle: no</button><button class="b" onclick="playA(this)">▶ Play</button><button class="b" onclick="stopA(this)">⏹ Stop</button><button class="b" style="flex:0 0 46px;padding-left:0;padding-right:0" onclick="shareA(this)" aria-label="Compartir">📤</button></div></div>`).join("")||`<p class="mu">Todavía no hay audios. Pulsa el botón de arriba.</p>`);
+  (l.map(b=>`<div class="card sa" data-id="${esc(b.id)}"><b>${esc(b.name)}</b><div class="sci">${esc(b.sci)}</div><audio controls controlsList="noplaybackrate" preload="none" src="${au(b)}" onplay="plB(this,1)" onpause="plB(this,0)" onended="plB(this,0)"></audio><div class="row ra"><button class="b" onclick="loopT(this)">🔁 Bucle: no</button><button class="b" onclick="playA(this)">▶ Play</button><button class="b" onclick="stopA(this)">⏹ Stop</button><button class="b" style="flex:0 0 40px;padding-left:0;padding-right:0" onclick="shareA(this)" aria-label="Compartir">📤</button><button class="b" style="flex:0 0 40px;padding-left:0;padding-right:0" onclick="renA(this)" aria-label="Renombrar">✏️</button></div></div>`).join("")||`<p class="mu">Todavía no hay audios. Pulsa el botón de arriba.</p>`);
 }
 function toast(t){let e=document.getElementById("toast");if(!e){e=document.createElement("div");e.id="toast";e.style.cssText="position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none";document.body.appendChild(e)}e.textContent=t;e.style.opacity=1;clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity=0,2000)}
 const sinT=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
