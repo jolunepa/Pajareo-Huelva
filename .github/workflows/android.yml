@@ -163,6 +163,7 @@ jobs:
           """
           i=s.index("</intent-filter>")+len("</intent-filter>")
           s=s[:i]+f+s[i:]
+          s=s.replace("</manifest>",'    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>')
           open(p,"w",encoding="utf-8").write(s)
           m=glob.glob("android/app/src/main/java/**/MainActivity.java",recursive=True)[0]
           pk=re.search(r"package\s+([\w.]+);",open(m,encoding="utf-8").read()).group(1)
@@ -189,6 +190,18 @@ jobs:
                           @JavascriptInterface
                           public String nombre() { return ultimoNombre == null ? "" : ultimoNombre; }
                       }, "PHShare");
+                      getBridge().getWebView().addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public boolean puede() { return getPackageManager().canRequestPackageInstalls(); }
+                          @JavascriptInterface
+                          public void permiso() {
+                              Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                              i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                              startActivity(i);
+                          }
+                          @JavascriptInterface
+                          public void descargar(final String url) { bajar(url); }
+                      }, "PHUpd");
                   } catch (Exception e) { }
               }
 
@@ -196,6 +209,65 @@ jobs:
               protected void onNewIntent(Intent intent) {
                   arreglar(intent);
                   super.onNewIntent(intent);
+              }
+
+              private void js(final String c) {
+                  runOnUiThread(new Runnable() { public void run() {
+                      try { getBridge().getWebView().evaluateJavascript(c, null); } catch (Exception e) { }
+                  } });
+              }
+
+              private void bajar(final String url0) {
+                  new Thread(new Runnable() { public void run() {
+                      try {
+                          java.io.File dir = new java.io.File(getCacheDir(), "update");
+                          dir.mkdirs();
+                          java.io.File[] old = dir.listFiles();
+                          if (old != null) for (java.io.File f : old) f.delete();
+                          java.io.File apk = new java.io.File(dir, "Pajareo.apk");
+                          java.net.URL u = new java.net.URL(url0);
+                          java.net.HttpURLConnection c;
+                          int n = 0;
+                          while (true) {
+                              c = (java.net.HttpURLConnection) u.openConnection();
+                              c.setInstanceFollowRedirects(false);
+                              c.setConnectTimeout(15000);
+                              c.setReadTimeout(30000);
+                              int code = c.getResponseCode();
+                              if (code >= 300 && code < 400 && n < 6) {
+                                  u = new java.net.URL(u, c.getHeaderField("Location"));
+                                  c.disconnect();
+                                  n++;
+                                  continue;
+                              }
+                              if (code != 200) throw new Exception("http " + code);
+                              break;
+                          }
+                          long total = c.getContentLengthLong();
+                          java.io.InputStream in = c.getInputStream();
+                          java.io.FileOutputStream out = new java.io.FileOutputStream(apk);
+                          byte[] buf = new byte[65536];
+                          long done = 0, last = 0;
+                          int r;
+                          while ((r = in.read(buf)) > 0) {
+                              out.write(buf, 0, r);
+                              done += r;
+                              if (total > 0 && System.currentTimeMillis() - last > 150) {
+                                  last = System.currentTimeMillis();
+                                  js("window.updProg&&window.updProg(" + (done / (double) total) + ")");
+                              }
+                          }
+                          out.close(); in.close(); c.disconnect();
+                          Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", apk);
+                          Intent i = new Intent(Intent.ACTION_VIEW);
+                          i.setDataAndType(uri, "application/vnd.android.package-archive");
+                          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(i);
+                          js("window.updFin&&window.updFin()");
+                      } catch (Exception e) {
+                          js("window.updErr&&window.updErr()");
+                      }
+                  } }).start();
               }
 
               private void arreglar(Intent i) {

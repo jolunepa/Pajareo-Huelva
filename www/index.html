@@ -548,28 +548,62 @@ function calendario(){
 /* ===== Actualizaciones (desde GitHub Releases) ===== */
 const BUILD="__BUILD__",REPO="jolunepa/Pajareo-Huelva",UP={nuevo:null};
 let AVSHOWN=false;
-function avisoAct(v,url,demo){
-  if(AVSHOWN&&!demo)return;
-  const g=document.getElementById("gate");if(g&&g.style.display!=="none"){setTimeout(()=>avisoAct(v,url,demo),1500);return}
+function avisoAct(o){
+  if(AVSHOWN&&!o.demo&&!o.manual)return;
+  const g=document.getElementById("gate");if(g&&g.style.display!=="none"){setTimeout(()=>avisoAct(o),1500);return}
   if(document.getElementById("avact"))return;AVSHOWN=true;
+  const nat=!!window.PHUpd,mb=o.size>0?" · "+Math.max(1,Math.round(o.size/1e6))+" MB":"";
   const d=document.createElement("div");d.id="avact";
-  d.style.cssText="position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:28px;z-index:99998";
-  d.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#1d2a1f);border-radius:18px;padding:22px;width:100%;max-width:330px;text-align:center;box-shadow:0 8px 30px #0006"><div style="font-size:38px">🆕</div><h2 style="margin:8px 0 6px;font-size:20px">Hay una versión nueva</h2><p style="color:var(--mu,#5d6b5f);font-size:15px;margin:0 0 18px;line-height:1.4">Pajareo Huelva <b>'+esc(v)+'</b> ya está disponible.<br>Actualiza para tener las últimas mejoras.</p><button id="avok" style="width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--ac,#2e8b3d);color:#fff">Actualizar ahora</button><button id="avno" style="width:100%;padding:12px;font-size:15px;border:0;background:none;color:var(--mu,#5d6b5f);margin-top:6px">Más tarde</button></div>';
+  d.style.cssText="position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:24px;z-index:99998";
+  const bt="width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;";
+  d.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#1d2a1f);border-radius:20px;padding:20px;width:100%;max-width:340px;text-align:center;box-shadow:0 8px 30px #0006">'
+   +'<div style="width:48px;height:48px;border-radius:14px;background:var(--ac,#2e8b3d);color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;margin:0 auto">⬇</div>'
+   +'<h2 style="margin:10px 0 2px;font-size:19px">Nueva versión disponible</h2>'
+   +'<div style="color:var(--mu,#5d6b5f);font-size:12.5px">'+esc(o.v)+' · tienes la '+esc(VER.charAt(0)==="_"?"de pruebas":VER)+esc(mb)+'</div>'
+   +(o.notes?'<div style="margin-top:12px;height:150px;overflow:auto;text-align:left;background:var(--bg,#f2f6ef);border-radius:12px;padding:12px;font-size:13.5px;line-height:1.45"><div style="color:var(--ac,#2e8b3d);font-weight:700;margin-bottom:4px">Novedades</div><div style="white-space:pre-wrap">'+esc(o.notes)+'</div></div>':'')
+   +'<div id="avbody" style="margin-top:14px"></div></div>';
   document.body.appendChild(d);
-  document.getElementById("avno").onclick=()=>d.remove();
-  document.getElementById("avok").onclick=()=>{d.remove();if(url)go(url);else toast("Esto es solo un ejemplo")};
+  const body=d.querySelector("#avbody");let busy=false;
+  const close=()=>{if(!busy)d.remove()};
+  d.addEventListener("click",e=>{if(e.target===d)close()});
+  function idle(err){
+    busy=false;
+    body.innerHTML=(err?'<p style="color:#c0392b;font-size:13px;margin:0 0 8px">'+esc(err)+'</p>':'')
+     +'<div style="display:flex;gap:10px"><button id="avno" style="'+bt+'background:var(--bg,#eee);color:var(--tx,#222);font-weight:600">Cancelar</button><button id="avok" style="'+bt+'background:var(--ac,#2e8b3d);color:#fff">Actualizar</button></div>';
+    body.querySelector("#avno").onclick=close;body.querySelector("#avok").onclick=start;
+  }
+  function perm(){
+    body.innerHTML='<p style="font-size:13.5px;line-height:1.4;margin:0 0 12px">Para actualizar, Android necesita que permitas a Pajareo Huelva instalar apps. Actívalo en la pantalla que se abre y vuelve aquí.</p>'
+     +'<div style="display:flex;gap:10px"><button id="avset" style="'+bt+'background:var(--bg,#eee);color:var(--tx,#222);font-weight:600">Abrir ajustes</button><button id="avya" style="'+bt+'background:var(--ac,#2e8b3d);color:#fff">Ya está</button></div>';
+    body.querySelector("#avset").onclick=()=>{try{PHUpd.permiso()}catch(e){}};
+    body.querySelector("#avya").onclick=start;
+  }
+  function prog(p){
+    body.innerHTML='<div style="height:8px;border-radius:99px;background:var(--bg,#e4e9e1);overflow:hidden"><div id="avbar" style="height:100%;width:'+Math.round(p*100)+'%;background:var(--ac,#2e8b3d)"></div></div><div id="avpc" style="margin-top:8px;font-size:13.5px;color:var(--mu,#5d6b5f)">Descargando… '+Math.round(p*100)+' %</div>';
+  }
+  function setP(p){const b=d.querySelector("#avbar"),t=d.querySelector("#avpc");if(!b)return prog(p);b.style.width=Math.round(p*100)+"%";t.textContent="Descargando… "+Math.round(p*100)+" %"}
+  function start(){
+    if(o.demo){busy=true;let p=0;prog(0);const iv=setInterval(()=>{p+=.07;if(p>=1){clearInterval(iv);busy=false;d.remove();toast("Esto es solo un ejemplo: aquí se instalaría la versión nueva")}else setP(p)},160);return}
+    if(!nat){d.remove();go(o.url);return}
+    let ok=false;try{ok=PHUpd.puede()}catch(e){}
+    if(!ok){perm();return}
+    busy=true;prog(0);
+    window.updProg=setP;window.updErr=()=>idle("No se ha podido descargar. Comprueba la conexión e inténtalo de nuevo.");window.updFin=()=>{busy=false;d.remove()};
+    try{PHUpd.descargar(o.url)}catch(e){window.updErr()}
+  }
+  idle();
 }
 async function buscaAct(manual){
-  if(BUILD.charAt(0)==="_"){if(manual)toast("Versión de pruebas: se muestra el aviso de ejemplo");avisoAct("v1.8 (ejemplo)",null,true);return}
+  if(BUILD.charAt(0)==="_"){if(manual)toast("Versión de pruebas: se muestra el aviso de ejemplo");avisoAct({v:"v1.9 (ejemplo)",demo:true,size:6e6,notes:"- Copia de seguridad en el menú Grupo.\n- Compartir, recibir y renombrar sonidos.\n- 20 fotos nuevas de compañeros.\n- Esto es solo un ejemplo de cómo se verá el aviso."});return}
   try{
     const r=await fetch("https://api.github.com/repos/"+REPO+"/releases/latest");if(!r.ok)throw new Error("http "+r.status);
     const j=await r.json(),n=parseInt(String(j.tag_name||"").replace(/\D/g,"")),a=(j.assets||[]).find(x=>/\.apk$/i.test(x.name));
-    if(n>parseInt(BUILD)&&a){UP.nuevo={v:(j.name||j.tag_name).replace(/^Pajareo Huelva\s*/,""),url:a.browser_download_url};if(tab==="home")render();else if(manual)toast("Hay versión nueva: mira en el menú principal");avisoAct(UP.nuevo.v,UP.nuevo.url)}
+    if(n>parseInt(BUILD)&&a){UP.nuevo={v:(j.name||j.tag_name).replace(/^Pajareo Huelva\s*/,""),url:a.browser_download_url,notes:String(j.body||"").trim(),size:a.size||0};if(tab==="home")render();else if(manual)toast("Hay versión nueva: mira en el menú principal");avisoAct(UP.nuevo)}
     else if(manual)toast("Ya tienes la última versión")
   }catch(e){if(manual)toast("No se pudo comprobar (¿tienes internet?)")}
 }
 window.buscaAct=buscaAct;
-window.instalaAct=()=>{if(UP.nuevo)go(UP.nuevo.url)};
+window.instalaAct=()=>{if(UP.nuevo)avisoAct(Object.assign({manual:true},UP.nuevo))};
 setTimeout(()=>buscaAct(false),3000);
 
 /* ===== Compartir / recibir localizaciones ===== */
