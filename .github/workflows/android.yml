@@ -1,4 +1,4 @@
-# Version fijada a v1.9 (no depende de cuantos commits se suban). Para la siguiente version, cambiar o quitar la linea V="v1.9.2".
+# Version fijada a v1.9 (no depende de cuantos commits se suban). Para la siguiente version, cambiar o quitar la linea V="v1.9.1".
 name: Crear APK
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
           MAJOR=$(( 1 + K / 9 ))
           MINOR=$(( K % 9 + 1 ))
           if [ $MINOR -eq 1 ]; then V="v$MAJOR"; else V="v$MAJOR.$MINOR"; fi
-          V="v1.9.2"
+          V="v1.9.1"
           echo "v=$V" >> "$GITHUB_OUTPUT"
           echo "build=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
       - name: Descargar fotos libres de serpientes
