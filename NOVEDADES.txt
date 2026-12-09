@@ -1,6 +1,1 @@
-- Copia de seguridad: guarda tus datos y recupéralos si cambias de móvil (menú Grupo).
-- Sonidos de aves: compartir, recibir de otros compañeros y renombrar.
-- 30 fotos nuevas de compañeros en Ave del día y Parejas: Feliciano, Diego, Fco. Rivas, Enrique Práxedes, Jose A. Díaz y Sara Manga.
-- Buscador eBird: contorno verde en los recuadros de búsqueda.
-- Redes Sociales: enlaces actualizados.
-- Actualizaciones dentro de la app: ventana con novedades y descarga con barra de progreso.
+- Créditos y licencias actualizados: privacidad, clave de acceso, copia de seguridad y fotos de los compañeros.
