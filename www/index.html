@@ -701,7 +701,7 @@ window.viRvSet=async c=>{const f=viQueue()[0];if(!f)return;await viSetSp(f,viD(c
 window.viRvSkip=()=>{const f=viQueue()[0];if(!f)return;(VI.skip=VI.skip||[]).push(f.id);render();window.scrollTo(0,0)};
 window.viRvPend=async()=>{const f=viQueue()[0];if(!f)return;f.sp=null;delete f.au;delete f.alt;await viPut(f);render();window.scrollTo(0,0)};
 window.viRvBusca=q=>{const t=nmz(q.trim()),e=document.getElementById("rvres");if(!e)return;if(t.length<2){e.innerHTML="";return}
-  const r=FOTO.tax.filter(x=>nmz(x[2]||"").includes(t)||nmz(x[1]).includes(t)||nmz(x[0]).includes(t)).sort((a,b)=>(SEOL[b[1]]?1:0)-(SEOL[a[1]]?1:0)).slice(0,8);
+  const r=FOTO.tax.filter(x=>nmz(viNom(x)).includes(t)||nmz(x[2]||"").includes(t)||nmz(x[1]).includes(t)||nmz(x[0]).includes(t)).sort((a,b)=>(SEOL[b[1]]?1:0)-(SEOL[a[1]]?1:0)).slice(0,8);
   e.innerHTML=r.length?r.map(x=>`<button class="chip" style="display:block;width:100%;text-align:left;margin:4px 0" onclick="viRvSet('${viE(x[1])}')">${esc(SEOL[x[1]]||x[2]||x[0])} <span class="mu" style="font-size:12px">${esc(x[1])}${SEOL[x[1]]?"":" · fuera de la lista SEO"}</span></button>`).join(""):`<div class="mu">No encuentro ese nombre.</div>`};
 window.viCambia=async(id,c)=>{const f=VI.fotos.find(x=>x.id===viD(id));if(!f)return;await viSetSp(f,viD(c));VI.full=null;if(VI.sel&&!viSp().some(x=>x.k===VI.sel))VI.sel=null;render()};
 /* Visor con zoom: pellizcar, doble toque, arrastrar, rueda y botones. Solo lee la copia reducida de la app. */
@@ -740,13 +740,14 @@ function viRevView(){const Q=viQueue(),f=Q[0];
   <input id="rvq" placeholder="Otra ave: escribe el nombre" oninput="viRvBusca(this.value)" style="margin-top:8px"><div id="rvres"></div>
   <div class="row" style="margin-top:8px"><button class="chip" onclick="viRvSkip()">Saltar</button><button class="chip" onclick="viRvPend()">No sé: dejar sin asignar</button></div>`}
 window.viPick=id=>{id=viD(id);VI.pick[id]=VI.pick[id]===false;render()};
-function viBusca(q){const t=nmz(q.trim());if(t.length<2||!(window.FOTO&&FOTO.tax))return[];const out=[];for(let i=0;i<FOTO.tax.length;i++){const x=FOTO.tax[i];if(nmz(x[2]).includes(t)||nmz(x[0]).includes(t)||nmz(x[1]).includes(t))out.push(i)}
-  out.sort((a,b)=>{const na=nmz(FOTO.tax[a][2]||FOTO.tax[a][0]),nb=nmz(FOTO.tax[b][2]||FOTO.tax[b][0]);return ((SEOL[FOTO.tax[b][1]]?1:0)-(SEOL[FOTO.tax[a][1]]?1:0))||((na.startsWith(t)?0:1)-(nb.startsWith(t)?0:1))||na.localeCompare(nb)});return out.slice(0,8)}
-const viRes=(sid,l)=>l.map(i=>{const x=FOTO.tax[i];return `<button class="chip" style="display:block;width:100%;text-align:left;margin:3px 0" onclick="viAsig('${viE(sid)}',${i})"><b>${esc(x[2]||x[0])}</b> <span class="sci">${esc(x[1])}</span></button>`}).join("");
+const viNom=x=>SEOL[x[1]]||x[2]||x[0];
+function viBusca(q){const t=nmz(q.trim());if(t.length<2||!(window.FOTO&&FOTO.tax))return[];const out=[];for(let i=0;i<FOTO.tax.length;i++){const x=FOTO.tax[i];if(nmz(viNom(x)).includes(t)||nmz(x[2]||"").includes(t)||nmz(x[0]).includes(t)||nmz(x[1]).includes(t))out.push(i)}
+  out.sort((a,b)=>{const na=nmz(viNom(FOTO.tax[a])),nb=nmz(viNom(FOTO.tax[b]));return ((SEOL[FOTO.tax[b][1]]?1:0)-(SEOL[FOTO.tax[a][1]]?1:0))||((na.startsWith(t)?0:1)-(nb.startsWith(t)?0:1))||na.localeCompare(nb)});return out.slice(0,8)}
+const viRes=(sid,l)=>l.map(i=>{const x=FOTO.tax[i];return `<button class="chip" style="display:block;width:100%;text-align:left;margin:3px 0" onclick="viAsig('${viE(sid)}',${i})"><b>${esc(viNom(x))}</b> <span class="sci">${esc(x[1])}</span></button>`}).join("");
 window.viQ=(sid,v)=>{sid=viD(sid);const e=document.getElementById("vr_"+viE(sid));if(e)e.innerHTML=viRes(sid,viBusca(v))||(v.trim().length>1?'<div class="mu" style="font-size:13px">Sin resultados. Prueba otro nombre o usa «Otra ave».</div>':"")};
 async function viAsigFotos(fs,sp){for(const f of fs){f.sp=sp;delete f.au;await viPut(f)}}
 window.viAsig=async(sid,i)=>{sid=viD(sid);const s=viSeries().find(x=>x.id===sid);if(!s)return;const fs=s.items.filter(f=>VI.pick[f.id]!==false);if(!fs.length){toast("Marca al menos una foto");return}
-  const x=FOTO.tax[i];await viAsigFotos(fs,{sci:x[1],es:x[2]||"",en:x[0]});fs.forEach(f=>delete VI.pick[f.id]);toast("Añadida: "+(x[2]||x[0]));if(!viSeries().length)VI.view="list";render()};
+  const x=FOTO.tax[i];await viAsigFotos(fs,{sci:x[1],es:viNom(x),en:x[0]});fs.forEach(f=>delete VI.pick[f.id]);toast("Añadida: "+viNom(x));if(!viSeries().length)VI.view="list";render()};
 window.viOtra=async sid=>{sid=viD(sid);const s=viSeries().find(x=>x.id===sid);if(!s)return;const fs=s.items.filter(f=>VI.pick[f.id]!==false);if(!fs.length){toast("Marca al menos una foto");return}
   const n=(prompt("Nombre del ave (no está en la lista):")||"").trim().slice(0,60);if(!n)return;await viAsigFotos(fs,{sci:"",es:n,en:"",custom:true});fs.forEach(f=>delete VI.pick[f.id]);if(!viSeries().length)VI.view="list";render()};
 async function viSugiere(sid){const s=viSeries().find(x=>x.id===sid);if(!s)return;const f=s.items.find(f=>VI.pick[f.id]!==false)||s.items[0];
