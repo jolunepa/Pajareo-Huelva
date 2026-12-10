@@ -704,11 +704,37 @@ window.viRvBusca=q=>{const t=nmz(q.trim()),e=document.getElementById("rvres");if
   const r=FOTO.tax.filter(x=>nmz(x[2]||"").includes(t)||nmz(x[1]).includes(t)||nmz(x[0]).includes(t)).sort((a,b)=>(SEOL[b[1]]?1:0)-(SEOL[a[1]]?1:0)).slice(0,8);
   e.innerHTML=r.length?r.map(x=>`<button class="chip" style="display:block;width:100%;text-align:left;margin:4px 0" onclick="viRvSet('${viE(x[1])}')">${esc(SEOL[x[1]]||x[2]||x[0])} <span class="mu" style="font-size:12px">${esc(x[1])}${SEOL[x[1]]?"":" · fuera de la lista SEO"}</span></button>`).join(""):`<div class="mu">No encuentro ese nombre.</div>`};
 window.viCambia=async(id,c)=>{const f=VI.fotos.find(x=>x.id===viD(id));if(!f)return;await viSetSp(f,viD(c));VI.full=null;if(VI.sel&&!viSp().some(x=>x.k===VI.sel))VI.sel=null;render()};
+/* Visor con zoom: pellizcar, doble toque, arrastrar, rueda y botones. Solo lee la copia reducida de la app. */
+window.viZoom=id=>{const f=VI.fotos.find(x=>x.id===viD(id));if(!f||document.getElementById("vzoom"))return;
+  const o=document.createElement("div");o.id="vzoom";o.style.cssText="position:fixed;inset:0;background:#000;z-index:10000;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none";
+  o.innerHTML=`<img id="vzi" src="${viUrl(f)}" draggable="false" style="position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;-webkit-user-drag:none;pointer-events:none"><div style="position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;justify-content:space-between;align-items:center;pointer-events:none"><span style="color:#fff;background:#0009;padding:4px 10px;border-radius:12px;font-size:12px">Pellizca o toca dos veces para ampliar</span><button id="vzx" style="pointer-events:auto;background:#fff;color:#000;border:0;border-radius:22px;padding:10px 16px;font-size:16px;font-weight:700">✕ Cerrar</button></div><div style="position:absolute;bottom:18px;left:0;right:0;display:flex;gap:12px;justify-content:center"><button id="vzm" style="width:56px;height:56px;border-radius:50%;border:0;background:#fffe;font-size:30px;font-weight:700">−</button><button id="vz0" style="height:56px;border-radius:28px;border:0;background:#fffe;font-size:15px;padding:0 16px">Ajustar</button><button id="vzp" style="width:56px;height:56px;border-radius:50%;border:0;background:#fffe;font-size:30px;font-weight:700">+</button></div>`;
+  document.body.appendChild(o);
+  const im=o.querySelector("#vzi"),st={s:1,x:0,y:0,s0:1},P=new Map();let pd=0,pc=null,tap=0,tapX=0,tapY=0,mv=0;
+  const W=()=>o.clientWidth,H=()=>o.clientHeight;
+  const clamp=()=>{const w=im.naturalWidth*st.s,h=im.naturalHeight*st.s;st.x=w<=W()?(W()-w)/2:Math.min(0,Math.max(W()-w,st.x));st.y=h<=H()?(H()-h)/2:Math.min(0,Math.max(H()-h,st.y))};
+  const ap=()=>{clamp();im.style.transform=`translate(${st.x}px,${st.y}px) scale(${st.s})`};
+  const zoomAt=(ns,cx,cy)=>{ns=Math.max(st.s0,Math.min(st.s0*10,ns));const k=ns/st.s;st.x=cx-(cx-st.x)*k;st.y=cy-(cy-st.y)*k;st.s=ns;ap()};
+  const fit=()=>{st.s0=Math.min(W()/im.naturalWidth,H()/im.naturalHeight);st.s=st.s0;st.x=0;st.y=0;ap()};
+  const bye=()=>{window.removeEventListener("resize",fit);o.remove()};
+  if(im.complete&&im.naturalWidth)fit();else im.onload=fit;
+  window.addEventListener("resize",fit);
+  o.querySelector("#vzx").onclick=bye;
+  o.querySelector("#vzp").onclick=()=>zoomAt(st.s*1.6,W()/2,H()/2);
+  o.querySelector("#vzm").onclick=()=>zoomAt(st.s/1.6,W()/2,H()/2);
+  o.querySelector("#vz0").onclick=fit;
+  o.addEventListener("wheel",e=>{e.preventDefault();zoomAt(st.s*(e.deltaY<0?1.2:1/1.2),e.clientX,e.clientY)},{passive:false});
+  o.addEventListener("pointerdown",e=>{if(e.target.tagName==="BUTTON")return;o.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});mv=0;if(P.size===2){const a=[...P.values()];pd=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);pc={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}}});
+  o.addEventListener("pointermove",e=>{const q=P.get(e.pointerId);if(!q)return;const dx=e.clientX-q.x,dy=e.clientY-q.y;q.x=e.clientX;q.y=e.clientY;mv+=Math.abs(dx)+Math.abs(dy);
+    if(P.size===1){st.x+=dx;st.y+=dy;ap()}
+    else if(P.size===2){const a=[...P.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),c={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};st.x+=c.x-pc.x;st.y+=c.y-pc.y;if(pd>0)zoomAt(st.s*d/pd,c.x,c.y);else ap();pd=d;pc=c}});
+  const up=e=>{if(!P.has(e.pointerId))return;const one=P.size===1;P.delete(e.pointerId);pd=0;
+    if(one&&mv<10&&e.type==="pointerup"){const t=Date.now();if(t-tap<350&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40){tap=0;if(st.s>st.s0*1.05)fit();else zoomAt(st.s0*3,e.clientX,e.clientY)}else{tap=t;tapX=e.clientX;tapY=e.clientY}}};
+  o.addEventListener("pointerup",up);o.addEventListener("pointercancel",up)};
 function viRevView(){const Q=viQueue(),f=Q[0];
   if(!f)return `<button class="chip" onclick="viAtras()" style="margin:2px 0 8px">← Lista de vida</button><h2>🤖 Revisar</h2><div class="card">¡Todo revisado! ✔</div>`;
   const al=(f.alt||[]).map(a=>`<button class="chip" onclick="viRvSet('${viE(a.sci)}')">${esc(SEOL[a.sci]||a.es||a.en)} · ${Math.round(a.c*100)}%</button>`).join("");
   return `<button class="chip" onclick="viAtras()" style="margin:2px 0 8px">← Lista de vida</button><h2>🤖 Revisar</h2><div class="mu" style="font-size:13px">Quedan ${Q.length}. Salen primero las más dudosas.</div>
-  <div class="card" style="padding:0;overflow:hidden;margin-top:8px"><img src="${viUrl(f)}" style="width:100%;display:block;max-height:48vh;object-fit:contain;background:#000"></div>
+  <div class="card" style="padding:0;overflow:hidden;margin-top:8px;position:relative;cursor:zoom-in" onclick="viZoom('${viE(f.id)}')"><img src="${viUrl(f)}" style="width:100%;display:block;max-height:48vh;object-fit:contain;background:#000"><span style="position:absolute;right:8px;bottom:8px;background:#000a;color:#fff;font-size:13px;padding:4px 10px;border-radius:14px">🔍 Toca para ampliar</span></div>
   <div class="card"><div class="mu" style="font-size:12px">La app dice:</div><b style="font-size:20px">${esc(viName(f.sp))}</b> <span class="mu">(${Math.round(f.au*100)}% seguro)</span><button class="b" onclick="viRvOk()" style="margin-top:8px">✔ Es correcta</button></div>
   ${al?`<div class="mu" style="margin-top:6px;font-size:13px">Si no lo es, ¿será…?</div><div class="chips" style="flex-wrap:wrap;overflow:visible">${al}</div>`:""}
   <input id="rvq" placeholder="Otra ave: escribe el nombre" oninput="viRvBusca(this.value)" style="margin-top:8px"><div id="rvres"></div>
@@ -752,7 +778,7 @@ function viDetalle(k){const s=viSp().find(x=>x.k===k);if(!s){VI.sel=null;return 
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${s.fotos.map(f=>`<img src="${viUrl(f)}" onclick="viFull('${viE(f.id)}')" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px">`).join("")}</div>
   <button class="chip" style="margin-top:14px;color:#b33" onclick="viQuitaAve('${viE(k)}')">Quitar de la lista (solo la copia de la app)</button>`}
 function viOverlay(){const f=VI.fotos.find(x=>x.id===VI.full);if(!f)return"";const id=viE(f.id);
-  return `<div style="position:fixed;inset:0;background:#000e;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:10px"><img src="${viUrl(f)}" style="max-width:100%;max-height:70vh;border-radius:8px"><div class="mu" style="color:#ccc;font-size:12px">${esc(f.name)}</div>${(f.alt&&f.sp)?`<div class="row" style="width:100%;max-width:360px;flex-wrap:wrap"><span style="color:#ccc;font-size:12px">¿Será…?</span>${f.alt.map(a=>`<button class="chip" onclick="viCambia('${id}','${viE(a.sci)}')">${esc(SEOL[a.sci]||a.es||a.en)}</button>`).join("")}</div>`:""}<div class="row" style="width:100%;max-width:360px"><button class="chip" onclick="viOtroAve('${id}')">Cambiar de ave</button><button class="chip" style="color:#b33" onclick="viQuitaFoto('${id}')">Quitar foto</button><button class="chip" onclick="viFull(null)">Cerrar</button></div></div>`}
+  return `<div style="position:fixed;inset:0;background:#000e;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:10px"><img src="${viUrl(f)}" onclick="viZoom('${id}')" style="max-width:100%;max-height:70vh;border-radius:8px;cursor:zoom-in"><button class="chip" onclick="viZoom('${id}')">🔍 Ampliar (zoom)</button><div class="mu" style="color:#ccc;font-size:12px">${esc(f.name)}</div>${(f.alt&&f.sp)?`<div class="row" style="width:100%;max-width:360px;flex-wrap:wrap"><span style="color:#ccc;font-size:12px">¿Será…?</span>${f.alt.map(a=>`<button class="chip" onclick="viCambia('${id}','${viE(a.sci)}')">${esc(SEOL[a.sci]||a.es||a.en)}</button>`).join("")}</div>`:""}<div class="row" style="width:100%;max-width:360px"><button class="chip" onclick="viOtroAve('${id}')">Cambiar de ave</button><button class="chip" style="color:#b33" onclick="viQuitaFoto('${id}')">Quitar foto</button><button class="chip" onclick="viFull(null)">Cerrar</button></div></div>`}
 function vida(){
   if(!VI.ready){if(!VI.loading){VI.loading=true;viLoad()}return `<h2>Lista de vida</h2><div class="mu">Cargando…</div>`}
   if(!VI.auto&&avHay()&&!VI.busy){VI.auto=true;setTimeout(()=>viAct(true),400)}
