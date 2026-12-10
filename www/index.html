@@ -364,28 +364,62 @@ const SO={wid:null,pos:null,hold:null,alarm:null,err:""};
 try{SO.pos=JSON.parse(localStorage.getItem("ph_sos_pos"))}catch(e){}
 function soCfg(){if(!S.sos)S.sos={nom:"",c:[],hasta:0,h:2};if(!Array.isArray(S.sos.c))S.sos.c=[];return S.sos}
 function soHace(t){const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?"hace "+s+" s":s<3600?"hace "+Math.round(s/60)+" min":"hace "+Math.round(s/3600)+" h"}
-function soWatch(){if(SO.wid!=null||!navigator.geolocation)return;try{SO.wid=navigator.geolocation.watchPosition(p=>{SO.err="";SO.pos={lat:p.coords.latitude,lon:p.coords.longitude,ac:Math.round(p.coords.accuracy||0),t:Date.now()};try{localStorage.setItem("ph_sos_pos",JSON.stringify(SO.pos))}catch(e){}soPaint()},e=>{SO.err=e&&e.code===1?"Sin permiso de ubicación: actívalo para esta app":"No consigo señal GPS";soPaint()},{enableHighAccuracy:true,maximumAge:2000,timeout:30000})}catch(e){}}
+function soWatch(){if(SO.wid!=null||!navigator.geolocation)return;try{SO.wid=navigator.geolocation.watchPosition(p=>{SO.err="";SO.pos={lat:p.coords.latitude,lon:p.coords.longitude,ac:Math.round(p.coords.accuracy||0),t:Date.now()};try{localStorage.setItem("ph_sos_pos",JSON.stringify(SO.pos))}catch(e){}try{PHSos.pos(SO.pos.lat,SO.pos.lon,SO.pos.ac,SO.pos.t)}catch(e){}soPaint()},e=>{SO.err=e&&e.code===1?"Sin permiso de ubicación: actívalo para esta app":"No consigo señal GPS";soPaint()},{enableHighAccuracy:true,maximumAge:2000,timeout:30000})}catch(e){}}
 function soStop(){if(SO.wid==null)return;if(soCfg().hasta)return;try{navigator.geolocation.clearWatch(SO.wid)}catch(e){}SO.wid=null}
 function soLeft(){const h=soCfg().hasta;if(!h)return"";const m=Math.max(0,Math.ceil((h-Date.now())/60000));return m>=60?Math.floor(m/60)+" h "+(m%60)+" min":m+" min"}
 function soPaint(){if(tab!=="sos")return;const p=SO.pos,a=document.getElementById("sosp"),b=document.getElementById("sosa"),t=document.getElementById("sost");if(a)a.textContent=p?p.lat.toFixed(5)+", "+p.lon.toFixed(5):"Buscando GPS…";if(b)b.textContent=p?"Precisión "+p.ac+" m · "+soHace(p.t)+(SO.err?" · "+SO.err:""):(SO.err||"Sal a un sitio abierto para que coja señal");if(t)t.textContent=soLeft()}
 function soMsg(auto){const c=soCfg(),p=SO.pos,n=c.nom||"un compañero";const d=new Date().toLocaleString("es-ES",{dateStyle:"short",timeStyle:"short"});
 return (auto?"AVISO de "+n+": no ha confirmado que está bien y puede necesitar ayuda.":"SOS de "+n+". Necesito ayuda urgente.")+"\n"+(p?"Ubicación"+(auto?" (última conocida, "+soHace(p.t)+")":"")+": "+p.lat.toFixed(6)+", "+p.lon.toFixed(6)+" (precisión "+p.ac+" m)\nMapa: https://maps.google.com/?q="+p.lat.toFixed(6)+","+p.lon.toFixed(6):"Ubicación: no disponible (sin señal GPS)")+"\nHora: "+d+"\nEnviado desde Pajareo Huelva"}
-window.soEnviar=auto=>{const nums=soCfg().c.map(x=>String(x.t).replace(/[^\d+]/g,"")).filter(Boolean);location.href="sms:"+nums.join(",")+"?body="+encodeURIComponent(soMsg(auto))};
+const soNat=()=>{try{return !!(window.PHSos&&PHSos.puede())}catch(e){return false}};
+const soPerm=()=>{try{return !!PHSos.permiso()}catch(e){return false}};
+const soEsp=ms=>new Promise(r=>setTimeout(r,ms));
+function soNum(t){let d=String(t).replace(/[^\d+]/g,"");if(d.startsWith("00"))d="+"+d.slice(2);if(d[0]==="+")return d;if(/^[6-9]\d{8}$/.test(d))return "+34"+d;return d}
+function soMode(){const m=soCfg().m;if(m==="wa"||m==="sms")return m;return soNat()?"auto":"sms"}
+function soRes(t){SO.res=t;try{localStorage.setItem("ph_sos_res",JSON.stringify({t:Date.now(),x:t}))}catch(e){}const e=document.getElementById("sosr");if(e)e.textContent=t}
+try{const q=JSON.parse(localStorage.getItem("ph_sos_res"));if(q)SO.res=q.x+" ("+soHace(q.t)+")"}catch(e){}
+const soSmsAbrir=(nums,msg)=>{location.href="sms:"+nums.join(",")+"?body="+encodeURIComponent(msg)};
+window.soPedirSms=async()=>{if(!soNat()||soPerm())return true;try{PHSos.pedir()}catch(e){}for(let i=0;i<60&&!soPerm();i++)await soEsp(500);return soPerm()};
+window.soMetodo=async m=>{const c=soCfg();c.m=m;keep();render();if(m==="auto"){if(!await soPedirSms())toast("Sin permiso de SMS: no podré enviar solo")}if(c.hasta)soArmar()};
+function soArmar(){if(!soNat()||soMode()!=="auto"||!soPerm())return;const c=soCfg();if(!c.hasta||!c.c.length)return;try{PHSos.armar(c.hasta+120000,JSON.stringify(c.c.map(x=>soNum(x.t))),c.nom||"un compañero")}catch(e){}}
+function soCancelaNat(){try{PHSos.cancelar()}catch(e){}}
+function soWaMenu(nums,msg){const el=document.createElement("div");el.style.cssText="position:fixed;inset:0;z-index:99998;background:#000b;display:flex;align-items:center;justify-content:center;padding:20px";
+  el.innerHTML='<div class="card" style="max-width:340px;width:100%"><b>Avisar por WhatsApp</b><div class="mu" style="font-size:13px;margin:4px 0 8px">Se abre el chat con el mensaje escrito; pulsa Enviar. Hazlo con cada contacto.</div>'+soCfg().c.map((x,i)=>'<a class="b" style="display:block;text-align:center;text-decoration:none;margin:6px 0" href="https://wa.me/'+soNum(x.t).replace(/\D/g,"")+"?text="+encodeURIComponent(msg)+'" target="_blank">💬 '+esc(x.n)+'</a>').join("")+'<button class="chip" style="width:100%;margin-top:6px" id="sowc">Cerrar</button></div>';
+  document.body.appendChild(el);document.getElementById("sowc").onclick=()=>el.remove()}
+window.soEnviar=async auto=>{const c=soCfg(),nums=c.c.map(x=>soNum(x.t)).filter(x=>x.replace(/\D/g,"").length>=9);
+  if(!nums.length){toast("Añade primero un contacto de emergencia");return}
+  const msg=soMsg(auto),m=soMode();
+  if(m==="wa"){soWaMenu(nums,msg);return}
+  if(m!=="auto"){soSmsAbrir(nums,msg);return}
+  if(!soPerm()&&!await soPedirSms()){soRes("Sin permiso para enviar SMS: he abierto el mensaje para que pulses Enviar.");soSmsAbrir(nums,msg);return}
+  soCancelaNat();let pend=nums.slice(),ok=[];
+  for(let it=1;it<=3&&pend.length;it++){
+    soRes(it===1?"Enviando el aviso…":"Sin señal, reintentando ("+it+"/3)…");const id="a"+Date.now();
+    try{PHSos.enviar(JSON.stringify(pend),msg,id)}catch(e){break}
+    let r={};for(let i=0;i<45;i++){await soEsp(1000);try{r=JSON.parse(PHSos.resultado(id)||"{}")}catch(e){r={}}if(r.tot&&(r.ok||0)+(r.fail||0)>=r.tot)break}
+    const det=r.det||{};ok=ok.concat(pend.filter(n=>det[n]==="o"));pend=pend.filter(n=>det[n]!=="o");
+    if(pend.length&&it<3)await soEsp(20000)}
+  const hora=new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
+  if(!pend.length){soRes("✅ Aviso enviado a las "+hora+" a "+ok.length+(ok.length===1?" contacto":" contactos")+". Si no tienen cobertura, les llegará al recuperarla.");if(navigator.vibrate)navigator.vibrate([300,100,300])}
+  else{soRes("⚠️ No se pudo enviar a "+pend.length+" "+(pend.length===1?"contacto":"contactos")+" (sin cobertura de móvil). Te abro el mensaje para que quede preparado.");soSmsAbrir(pend,msg)}
+  if(tab==="sos")render()};
 window.soHold=on=>{const f=document.getElementById("sosf"),rs=()=>{if(f){f.style.transition="none";f.style.width="0"}};if(on){if(SO.hold)return;if(f){f.style.transition="width 3s linear";f.style.width="100%"}if(navigator.vibrate)navigator.vibrate(30);SO.hold=setTimeout(()=>{SO.hold=null;rs();if(navigator.vibrate)navigator.vibrate([200,100,200]);soEnviar(false)},3000)}else{if(SO.hold){clearTimeout(SO.hold);SO.hold=null}rs()}};
 window.soCopy=()=>{const p=SO.pos;if(!p){toast("Aún no hay GPS");return}const t=p.lat.toFixed(6)+", "+p.lon.toFixed(6);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast("Coordenadas copiadas"),()=>toast(t));else toast(t)};
 window.soNom=v=>{soCfg().nom=v.trim().slice(0,40);keep()};
-window.soAdd=f=>{const n=f.n.value.trim(),t=f.t.value.trim();if(!n||String(t).replace(/\D/g,"").length<9){toast("Pon un nombre y un teléfono de 9 cifras");return}const c=soCfg();if(c.c.length>=5){toast("Máximo 5 contactos");return}c.c.push({n:n.slice(0,30),t:t.slice(0,20)});keep();render()};
-window.soDel=i=>{if(confirm("¿Quitar este contacto?")){soCfg().c.splice(i,1);keep();render()}};
+window.soAdd=f=>{const n=f.n.value.trim(),t=f.t.value.trim();if(!n||String(t).replace(/\D/g,"").length<9){toast("Pon un nombre y un teléfono de 9 cifras");return}const c=soCfg();if(c.c.length>=5){toast("Máximo 5 contactos");return}c.c.push({n:n.slice(0,30),t:t.slice(0,20)});keep();if(c.hasta)soArmar();render()};
+window.soDel=i=>{if(confirm("¿Quitar este contacto?")){soCfg().c.splice(i,1);keep();if(soCfg().hasta)soArmar();render()}};
 window.soTim=h=>{soCfg().h=h;keep();render()};
-window.soOn=()=>{const c=soCfg();c.hasta=Date.now()+c.h*3600000;keep();soWatch();render();toast("Temporizador activado")};
-window.soOk=()=>{const c=soCfg();c.hasta=0;keep();soAlarmaOff();soStop();if(tab==="sos")render();toast("Anotado: estás bien")};
+window.soOn=async()=>{const c=soCfg();if(!c.c.length){toast("Añade primero un contacto de emergencia");return}if(soMode()==="auto"&&!soPerm())await soPedirSms();c.hasta=Date.now()+c.h*3600000;keep();soWatch();soArmar();render();toast("Temporizador activado")};
+window.soOk=()=>{const c=soCfg();c.hasta=0;keep();soCancelaNat();soAlarmaOff();soStop();if(tab==="sos")render();toast("Anotado: estás bien")};
 function soAlarmaOff(){if(SO.alarm){clearInterval(SO.alarm.iv);try{SO.alarm.el.remove()}catch(e){}SO.alarm=null}}
 function soAlarma(){if(SO.alarm)return;const el=document.createElement("div");el.style.cssText="position:fixed;inset:0;z-index:99999;background:#b71c1c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center";
-el.innerHTML='<div style="font-size:54px">⏰</div><div style="font-size:26px;font-weight:700">¿Estás bien?</div><div style="font-size:15px;max-width:300px">Ha terminado tu temporizador de seguridad. Si no respondes, se preparará el SMS de aviso con tu última ubicación.</div><div id="soc" style="font-size:64px;font-weight:700">60</div><button id="sob1" style="font:inherit;font-size:20px;font-weight:700;padding:16px 28px;border-radius:14px;border:0;background:#fff;color:#1b5e20;width:100%;max-width:320px">✅ Estoy bien</button><button id="sob2" style="font:inherit;padding:12px 20px;border-radius:12px;border:2px solid #fff;background:transparent;color:#fff;width:100%;max-width:320px">Enviar aviso ya</button>';
-document.body.appendChild(el);let n=60;const fin=()=>{soAlarmaOff();soCfg().hasta=0;keep();soStop();soEnviar(true);if(tab==="sos")render()};
+el.innerHTML='<div style="font-size:54px">⏰</div><div style="font-size:26px;font-weight:700">¿Estás bien?</div><div style="font-size:15px;max-width:300px">Ha terminado tu temporizador de seguridad. Si no respondes, se enviará el aviso a tus contactos con tu última ubicación.</div><div id="soc" style="font-size:64px;font-weight:700">60</div><button id="sob1" style="font:inherit;font-size:20px;font-weight:700;padding:16px 28px;border-radius:14px;border:0;background:#fff;color:#1b5e20;width:100%;max-width:320px">✅ Estoy bien</button><button id="sob2" style="font:inherit;padding:12px 20px;border-radius:12px;border:2px solid #fff;background:transparent;color:#fff;width:100%;max-width:320px">Enviar aviso ya</button>';
+document.body.appendChild(el);let n=60;const fin=()=>{soAlarmaOff();soCfg().hasta=0;keep();soStop();soCancelaNat();soEnviar(true);if(tab==="sos")render()};
 const iv=setInterval(()=>{n--;const c=document.getElementById("soc");if(c)c.textContent=n;if(navigator.vibrate)navigator.vibrate([400,200,400]);if(n<=0)fin()},1000);SO.alarm={el,iv};
 document.getElementById("sob1").onclick=()=>soOk();document.getElementById("sob2").onclick=fin;if(navigator.vibrate)navigator.vibrate([400,200,400])}
-function soCheck(){const c=S.sos;if(!c||!c.hasta||SO.alarm)return;if(Date.now()>=c.hasta)soAlarma()}
+function soCheck(){const c=S.sos;if(!c||!c.hasta||SO.alarm)return;
+  let e=0;try{e=PHSos.enviado()||0}catch(x){}
+  if(e&&e>=c.hasta){c.hasta=0;keep();soStop();const hora=new Date(e).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});soRes("✅ Acabó tu temporizador y no respondiste: el móvil envió el aviso solo a las "+hora+".");if(tab==="sos")render();return}
+  if(Date.now()>=c.hasta)soAlarma()}
 setInterval(()=>{soCheck();soPaint()},5000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){soCheck();soPaint()}});
 if(S.sos&&S.sos.hasta){soWatch();setTimeout(soCheck,1500)}
 function sos(){const c=soCfg(),on=!!c.hasta;
@@ -394,12 +428,15 @@ function sos(){const c=soCfg(),on=!!c.hasta;
   return `<div class="card"><div class="mu" style="font-size:12px">Tu posición ahora (GPS)</div><b id="sosp" style="font-size:18px">Buscando GPS…</b><div id="sosa" class="mu" style="font-size:12px"></div></div>
 <div style="position:relative;margin:8px 0"><button id="sosb" class="b" style="background:#c62828;padding:22px 10px;font-size:19px;border-radius:16px;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none" onpointerdown="soHold(1)" onpointerup="soHold(0)" onpointerleave="soHold(0)" onpointercancel="soHold(0)" oncontextmenu="return false"><span id="sosf" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#ff8a80;opacity:.55"></span><span style="position:relative">🆘 Enviar mi ubicación (SOS)<br><small style="font-weight:400">Mantén pulsado 3 segundos</small></span></button></div>
 <div class="cols"><a class="b" href="tel:112" style="background:var(--card);flex:1;display:block;text-align:center;text-decoration:none;box-sizing:border-box;padding:10px;border-radius:8px;border:2px solid #c62828;color:#c62828;font-weight:600;margin:4px 0">📞 Llamar al 112</a><button class="b" style="flex:1;background:var(--card);color:var(--tx);border:1px solid var(--bd)" onclick="soCopy()">Copiar coordenadas</button></div>
+<div id="sosr" class="mu" style="font-size:13px;margin:4px 2px;min-height:4px">${esc(SO.res||"")}</div>
+<div class="card"><b>Cómo se envía el aviso</b><div class="mu" style="font-size:13px;margin:4px 0 8px">Elige el método. Sirve tanto para el botón rojo (3 segundos) como para el temporizador.</div>
+${(()=>{const m=soMode(),o=(k,t,d,off)=>`<button class="chip ${m===k?"on":""}" style="display:block;width:100%;text-align:left;margin:4px 0;${off?"opacity:.5":""}" ${off?"disabled":`onclick="soMetodo('${k}')"`}><b>${t}</b><br><small class="mu">${d}</small></button>`;return o("auto","⚡ Automático por SMS",soNat()?"La app lo manda sola, sin tocar nada (Android)":"Solo en Android (aquí no disponible)",!soNat())+o("sms","✉️ Abrir el SMS","Se abre el mensaje escrito y pulsas Enviar",false)+o("wa","💬 Abrir WhatsApp","Se abre el chat con el mensaje y pulsas Enviar",false)})()}</div>
 <div class="card"><b>Tu nombre</b><div class="mu" style="font-size:13px">Aparece en el mensaje que reciben tus contactos.</div><input placeholder="Ej. José Antonio" maxlength="40" value="${esc(c.nom)}" onchange="soNom(this.value)"></div>
-<div class="card"><b>Contactos de emergencia</b><div class="mu" style="font-size:13px">Reciben el SMS con tu ubicación. Máximo 5.</div>${lst||'<div class="mu" style="margin:8px 0">Aún no has añadido ninguno.</div>'}
+<div class="card"><b>Contactos de emergencia</b><div class="mu" style="font-size:13px">Reciben el aviso con tu ubicación. Máximo 5. A los números españoles de 9 cifras se les añade el +34 solos.</div>${lst||'<div class="mu" style="margin:8px 0">Aún no has añadido ninguno.</div>'}
 <form onsubmit="soAdd(this);return false" style="margin-top:8px"><input name="n" placeholder="Nombre (ej. Luisa)" maxlength="30"><input name="t" type="tel" placeholder="Teléfono (ej. 600123456)" maxlength="20"><button class="b">+ Añadir contacto</button></form></div>
-<div class="card"><b>⏱️ Temporizador de seguridad</b><div class="mu" style="font-size:13px;margin:4px 0 8px">Antes de salir, elige cuántas horas vas a estar fuera. Si al acabar no pulsas «Estoy bien», la app te avisa y, si no respondes, prepara el SMS con tu última ubicación.</div>
+<div class="card"><b>⏱️ Temporizador de seguridad</b><div class="mu" style="font-size:13px;margin:4px 0 8px">Antes de salir, elige cuántas horas vas a estar fuera. Si al acabar no pulsas «Estoy bien», la app te avisa y, si no respondes, envía el aviso con tu última ubicación.</div>
 ${on?`<div style="text-align:center;margin:6px 0"><div class="mu" style="font-size:12px">Quedan</div><b id="sost" style="font-size:30px">${soLeft()}</b></div><button class="b" onclick="soOk()">✅ Estoy bien (cancelar)</button>`:`<div class="chips">${hs}</div><button class="b" onclick="soOn()">▶ Activar temporizador</button>`}</div>
-<div class="card" style="border-color:#e0a800"><b>⚠️ Importante</b><div class="mu" style="font-size:13px;line-height:1.5;margin-top:4px">• Sin cobertura no sale ningún mensaje: el SMS queda pendiente hasta que haya señal.<br>• La app abre el mensaje ya escrito; tienes que pulsar <b>Enviar</b>.<br>• El temporizador solo funciona si la app no se cierra del todo.<br>• Es una ayuda extra: si puedes, llama siempre al <b>112</b>. Úsalo bajo tu responsabilidad.</div></div>`}
+<div class="card" style="border-color:#e0a800"><b>⚠️ Importante</b><div class="mu" style="font-size:13px;line-height:1.5;margin-top:4px">• ${soMode()==="auto"?"En <b>automático</b> el SMS sale solo. Sin cobertura de <b>móvil</b> no puede salir: la app reintenta 3 veces y después te abre el mensaje.":"Tienes que pulsar <b>Enviar</b> tú. Sin cobertura el mensaje queda pendiente hasta que haya señal."}<br>• ${soMode()==="auto"?"Temporizador: si la app está cerrada, el móvil envía el aviso solo <b>2 minutos después</b> de acabar el tiempo (verás un icono de alarma mientras esté activo). Si apagas o reinicias el móvil, se pierde.":"El temporizador solo funciona si la app no se cierra del todo."}<br>• Es una ayuda extra: si puedes, llama siempre al <b>112</b>. Úsalo bajo tu responsabilidad.</div></div>`}
 
 function mareas(){
   const now=new Date(),base=new Date(now.getFullYear(),now.getMonth(),now.getDate());
