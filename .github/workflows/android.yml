@@ -176,6 +176,11 @@ jobs:
           import android.os.Bundle;
           import android.provider.OpenableColumns;
           import android.webkit.JavascriptInterface;
+          import android.content.SharedPreferences;
+          import android.provider.DocumentsContract;
+          import android.util.Base64;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
@@ -202,7 +207,184 @@ jobs:
                           @JavascriptInterface
                           public void descargar(final String url) { bajar(url); }
                       }, "PHUpd");
+                      getBridge().getWebView().addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public boolean hay() { return avUri() != null; }
+                          @JavascriptInterface
+                          public String nombre() { return avNombre(); }
+                          @JavascriptInterface
+                          public void elegir() {
+                              runOnUiThread(new Runnable() { public void run() {
+                                  try {
+                                      Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                                      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+                                      startActivityForResult(i, 7741);
+                                  } catch (Exception e) { js("window.avCb&&window.avCb({\\"t\\":\\"E\\",\\"n\\":\\"\\"})"); }
+                              } });
+                          }
+                          @JavascriptInterface
+                          public void olvidar() {
+                              try {
+                                  Uri u = avUri();
+                                  if (u != null) getContentResolver().releasePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                              } catch (Exception e) { }
+                              getSharedPreferences("ph_aves", 0).edit().remove("tree").apply();
+                          }
+                          @JavascriptInterface
+                          public void listar() { avListar(); }
+                          @JavascriptInterface
+                          public void leer(final String id) { avLeer(id); }
+                      }, "PHAves");
                   } catch (Exception e) { }
+              }
+
+              private Uri avUri() {
+                  try {
+                      String t = getSharedPreferences("ph_aves", 0).getString("tree", null);
+                      if (t == null) return null;
+                      Uri u = Uri.parse(t);
+                      for (android.content.UriPermission p : getContentResolver().getPersistedUriPermissions()) {
+                          if (p.getUri().equals(u) && p.isReadPermission()) return u;
+                      }
+                  } catch (Exception e) { }
+                  return null;
+              }
+
+              private String avNombre() {
+                  try {
+                      Uri t = avUri();
+                      if (t == null) return "";
+                      Uri d = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t));
+                      Cursor c = getContentResolver().query(d, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+                      if (c != null) {
+                          try { if (c.moveToFirst()) return c.getString(0); } finally { c.close(); }
+                      }
+                  } catch (Exception e) { }
+                  return "AVES";
+              }
+
+              private void avRecorre(Uri tree, String padre, JSONArray out, int nivel) {
+                  Uri hijos = DocumentsContract.buildChildDocumentsUriUsingTree(tree, padre);
+                  Cursor c = null;
+                  try {
+                      c = getContentResolver().query(hijos, new String[]{
+                          DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                          DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                          DocumentsContract.Document.COLUMN_MIME_TYPE,
+                          DocumentsContract.Document.COLUMN_SIZE,
+                          DocumentsContract.Document.COLUMN_LAST_MODIFIED}, null, null, null);
+                      if (c == null) return;
+                      while (c.moveToNext()) {
+                          String id = c.getString(0), n = c.getString(1), mt = c.getString(2);
+                          if (n == null) continue;
+                          if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mt)) {
+                              if (nivel < 3) avRecorre(tree, id, out, nivel + 1);
+                              continue;
+                          }
+                          String l = n.toLowerCase();
+                          boolean img = (mt != null && mt.startsWith("image/")) || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".png") || l.endsWith(".webp");
+                          if (!img) continue;
+                          JSONObject o = new JSONObject();
+                          o.put("d", id);
+                          o.put("n", n);
+                          o.put("s", c.getLong(3));
+                          o.put("m", c.getLong(4));
+                          out.put(o);
+                      }
+                  } catch (Exception e) {
+                      avErr = e.toString();
+                  } finally { if (c != null) c.close(); }
+              }
+
+              private String avErr = "";
+
+              private void avListar() {
+                  new Thread(new Runnable() { public void run() {
+                      try {
+                          Uri t = avUri();
+                          if (t == null) { js("window.avCb&&window.avCb({\\"t\\":\\"L\\",\\"e\\":\\"sin permiso\\"})"); return; }
+                          avErr = "";
+                          JSONArray out = new JSONArray();
+                          avRecorre(t, DocumentsContract.getTreeDocumentId(t), out, 0);
+                          JSONObject r = new JSONObject();
+                          r.put("t", "L");
+                          if (out.length() == 0 && avErr.length() > 0) r.put("e", avErr); else r.put("a", out);
+                          js("window.avCb&&window.avCb(" + r.toString() + ")");
+                      } catch (Throwable e) {
+                          js("window.avCb&&window.avCb({\\"t\\":\\"L\\",\\"e\\":\\"error\\"})");
+                      }
+                  } }).start();
+              }
+
+              private final java.util.concurrent.ExecutorService avCola = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+              private void avLeer(final String id) {
+                  avCola.execute(new Runnable() { public void run() {
+                      JSONObject r = new JSONObject();
+                      try {
+                          r.put("t", "F");
+                          r.put("k", id);
+                          Uri t = avUri();
+                          Uri d = DocumentsContract.buildDocumentUriUsingTree(t, id);
+                          android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                          o.inJustDecodeBounds = true;
+                          java.io.InputStream a = getContentResolver().openInputStream(d);
+                          android.graphics.BitmapFactory.decodeStream(a, null, o);
+                          a.close();
+                          int ss = 1;
+                          while (Math.max(o.outWidth, o.outHeight) / (ss * 2) >= 800) ss *= 2;
+                          o.inJustDecodeBounds = false;
+                          o.inSampleSize = ss;
+                          java.io.InputStream b = getContentResolver().openInputStream(d);
+                          android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(b, null, o);
+                          b.close();
+                          if (bm == null) throw new Exception("sin imagen");
+                          int rot = 0;
+                          if (android.os.Build.VERSION.SDK_INT >= 24) {
+                              try {
+                                  java.io.InputStream x = getContentResolver().openInputStream(d);
+                                  int or = new android.media.ExifInterface(x).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+                                  x.close();
+                                  if (or == 6) rot = 90; else if (or == 3) rot = 180; else if (or == 8) rot = 270;
+                              } catch (Exception e) { }
+                          }
+                          float k = Math.min(1f, 800f / Math.max(bm.getWidth(), bm.getHeight()));
+                          android.graphics.Matrix mx = new android.graphics.Matrix();
+                          mx.postScale(k, k);
+                          if (rot != 0) mx.postRotate(rot);
+                          android.graphics.Bitmap f = android.graphics.Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), mx, true);
+                          java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                          f.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, bo);
+                          r.put("w", f.getWidth());
+                          r.put("h", f.getHeight());
+                          r.put("b", Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+                          if (f != bm) f.recycle();
+                          bm.recycle();
+                      } catch (Throwable e) {
+                          try { r.put("e", 1); } catch (Exception z) { }
+                      }
+                      js("window.avCb&&window.avCb(" + r.toString() + ")");
+                  } });
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == 7741) {
+                      String n = "";
+                      try {
+                          if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                              Uri u = data.getData();
+                              getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                              getSharedPreferences("ph_aves", 0).edit().putString("tree", u.toString()).apply();
+                              n = avNombre();
+                          }
+                      } catch (Exception e) { n = ""; }
+                      JSONObject r = new JSONObject();
+                      try { r.put("t", "E"); r.put("n", n); } catch (Exception e) { }
+                      js("window.avCb&&window.avCb(" + r.toString() + ")");
+                      return;
+                  }
+                  super.onActivityResult(requestCode, resultCode, data);
               }
 
               @Override

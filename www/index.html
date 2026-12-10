@@ -584,6 +584,31 @@ window.viCargar=async files=>{
     catch(err){VI.msg="No pude leer: "+file.name}
   }
   VI.busy=false;VI.msg=n+" fotos añadidas"+(dup?" ("+dup+" ya estaban)":"");viTax();VI.view=VI.fotos.some(f=>!f.sp)?"pend":"list";render()};
+/* --- Carpeta AVES (solo Android): se elige una vez y la app solo LEE; no escribe nada en ella --- */
+const AV={w:{},nom:""};
+window.avCb=r=>{const k=r.t==="F"?"F"+r.k:r.t;const f=AV.w[k];if(f){delete AV.w[k];f(r)}};
+const avAsk=(k,go,ms)=>new Promise(res=>{const t=setTimeout(()=>{delete AV.w[k];res({e:"tiempo"})},ms||90000);AV.w[k]=r=>{clearTimeout(t);res(r)};try{go()}catch(e){clearTimeout(t);delete AV.w[k];res({e:"error"})}});
+const avHay=()=>{try{return !!(window.PHAves&&PHAves.hay())}catch(e){return false}};
+const avNom=()=>{try{return PHAves.nombre()||"AVES"}catch(e){return "AVES"}};
+const viSet=m=>{VI.msg=m;const e=document.getElementById("vmsg");if(e)e.textContent=m};
+window.viElegir=async()=>{if(!window.PHAves||VI.busy)return;const r=await avAsk("E",()=>PHAves.elegir(),300000);if(r&&r.n){VI.auto=true;viAct()}else{viSet("No se eligió ninguna carpeta.")}};
+window.viOlvidar=()=>{try{PHAves.olvidar()}catch(e){}VI.auto=false;viSet("Carpeta olvidada. Tus fotos ya cargadas se quedan en la lista.");render()};
+window.viAct=async auto=>{
+  if(!avHay()||VI.busy)return;VI.busy=true;viSet("Buscando fotos nuevas en la carpeta…");if(tab==="vida")render();
+  const L=await avAsk("L",()=>PHAves.listar(),120000);
+  if(!L.a){VI.busy=false;viSet(L.e==="sin permiso"?"La app ya no tiene permiso para leer la carpeta. Pulsa «Elegir mi carpeta AVES» otra vez.":"No he podido leer la carpeta ("+(L.e||"error")+"). Inténtalo de nuevo.");render();return}
+  const known=new Set();VI.fotos.forEach(f=>{known.add(f.id);const q=f.id.split("|");known.add(q.slice(0,-1).join("|"))});
+  const nuevas=L.a.filter(x=>!known.has(x.n+"|"+x.s+"|"+x.m)&&!known.has(x.n+"|"+x.s));
+  let n=0,mal=0;
+  for(let i=0;i<nuevas.length;i++){const x=nuevas[i];viSet("Preparando "+(i+1)+" de "+nuevas.length+"…");
+    const r=await avAsk("F"+x.d,()=>PHAves.leer(x.d),60000);
+    if(!r||!r.b){mal++;continue}
+    try{const blob=await (await fetch("data:image/jpeg;base64,"+r.b)).blob();const o={id:x.n+"|"+x.s+"|"+x.m,name:x.n,ts:x.m||Date.now(),w:r.w,h:r.h,thumb:blob,sp:null};await viPut(o);VI.fotos.push(o);n++}catch(e){mal++}}
+  VI.busy=false;VI.last=Date.now();
+  const hora=new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
+  VI.msg=n?(n+(n===1?" foto nueva añadida":" fotos nuevas añadidas")+(mal?" ("+mal+" sin poder leer)":"")):(mal?"No pude leer "+mal+" fotos nuevas.":"Todo al día ✓ ("+L.a.length+" fotos en la carpeta, comprobado a las "+hora+")");
+  if(n){viTax();VI.view=VI.fotos.some(f=>!f.sp)?"pend":"list"}
+  render()};
 window.viPick=id=>{id=viD(id);VI.pick[id]=VI.pick[id]===false;render()};
 function viBusca(q){const t=nmz(q.trim());if(t.length<2||!(window.FOTO&&FOTO.tax))return[];const out=[];for(let i=0;i<FOTO.tax.length&&out.length<40;i++){const x=FOTO.tax[i];if(nmz(x[2]).includes(t)||nmz(x[0]).includes(t)||nmz(x[1]).includes(t))out.push(i)}
   out.sort((a,b)=>{const na=nmz(FOTO.tax[a][2]||FOTO.tax[a][0]),nb=nmz(FOTO.tax[b][2]||FOTO.tax[b][0]);return (na.startsWith(t)?0:1)-(nb.startsWith(t)?0:1)||na.localeCompare(nb)});return out.slice(0,6)}
@@ -630,6 +655,7 @@ function viOverlay(){const f=VI.fotos.find(x=>x.id===VI.full);if(!f)return"";con
   return `<div style="position:fixed;inset:0;background:#000e;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:10px"><img src="${viUrl(f)}" style="max-width:100%;max-height:70vh;border-radius:8px"><div class="mu" style="color:#ccc;font-size:12px">${esc(f.name)}</div><div class="row" style="width:100%;max-width:360px"><button class="chip" onclick="viOtroAve('${id}')">Cambiar de ave</button><button class="chip" style="color:#b33" onclick="viQuitaFoto('${id}')">Quitar foto</button><button class="chip" onclick="viFull(null)">Cerrar</button></div></div>`}
 function vida(){
   if(!VI.ready){if(!VI.loading){VI.loading=true;viLoad()}return `<h2>Lista de vida</h2><div class="mu">Cargando…</div>`}
+  if(!VI.auto&&avHay()&&!VI.busy){VI.auto=true;setTimeout(()=>viAct(true),400)}
   if(VI.sel)return viDetalle(VI.sel)+viOverlay();
   if(VI.view==="pend")return viPend()+viOverlay();
   const L=viSp(),pend=VI.fotos.filter(f=>!f.sp).length,t=nmz(VI.q.trim());
@@ -639,10 +665,12 @@ function vida(){
   return `<h2>Lista de vida</h2>
   <input type="file" id="vif" accept="*/*" multiple style="display:none" onchange="viCargar(this.files);this.value=''">
   <div class="row" style="margin-bottom:8px"><div class="card" style="flex:1;margin:0;text-align:center"><div class="mu" style="font-size:12px">Especies</div><b style="font-size:26px">${esp.length}</b></div><div class="card" style="flex:1;margin:0;text-align:center"><div class="mu" style="font-size:12px">Rarezas</div><b style="font-size:26px;color:#b26a00">${rar.length}</b></div><div class="card" style="flex:1;margin:0;text-align:center;cursor:pointer" onclick="viVista('pend')"><div class="mu" style="font-size:12px">Por asignar</div><b style="font-size:26px">${pend}</b></div></div>
-  <button class="b" onclick="$('#vif').click()" ${VI.busy?"disabled":""}>📂 Cargar fotos de AVES</button>
+  ${window.PHAves?(avHay()?`<button class="b" onclick="viAct()" ${VI.busy?"disabled":""}>🔄 Actualizar (buscar fotos nuevas)</button>
+  <div class="mu" style="font-size:12px;margin-top:6px">Carpeta: <b>${esc(avNom())}</b> · <a href="#" onclick="viElegir();return false">cambiar</a> · <a href="#" onclick="$('#vif').click();return false">cargar a mano</a> · <a href="#" onclick="viOlvidar();return false">olvidar carpeta</a></div>`:`<button class="b" onclick="viElegir()" ${VI.busy?"disabled":""}>📁 Elegir mi carpeta AVES</button>
+  <div class="mu" style="font-size:12px;margin-top:6px">La eliges una sola vez. Después, «Actualizar» añade solo las fotos nuevas. · <a href="#" onclick="$('#vif').click();return false">cargar a mano</a></div>`):`<button class="b" onclick="$('#vif').click()" ${VI.busy?"disabled":""}>📂 Cargar fotos de AVES</button>`}
   <div id="vmsg" class="mu" style="margin:6px 0;font-size:13px">${esc(VI.msg)}</div>
   ${pend?`<button class="b" style="background:#b26a00" onclick="viVista('pend')">Asignar ${pend} ${pend===1?"foto":"fotos"} a su ave</button>`:""}
-  ${L.length?`<input placeholder="Buscar ave" value="${esc(VI.q)}" oninput="VI.q=this.value;viFiltra()"><div class="chips" style="margin:6px 0">${fl("all","Todas")}${fl("rar","⭐ Rarezas")}${otras.length?fl("otras","Otras aves"):""}</div><div id="vgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${sh.map(s=>viCard(s,viRare(s))).join("")}</div>`:`<div class="card mu" style="margin-top:10px">Pulsa «Cargar fotos de AVES», entra en tu carpeta AVES y selecciona todas las fotos (en el selector, arriba a la derecha ⋮ → «Seleccionar todo»). La app solo las <b>lee</b>: no borra, edita ni escribe nada en tu carpeta. Guarda una copia reducida de cada foto dentro de la app.</div>`}
+  ${L.length?`<input placeholder="Buscar ave" value="${esc(VI.q)}" oninput="VI.q=this.value;viFiltra()"><div class="chips" style="margin:6px 0">${fl("all","Todas")}${fl("rar","⭐ Rarezas")}${otras.length?fl("otras","Otras aves"):""}</div><div id="vgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${sh.map(s=>viCard(s,viRare(s))).join("")}</div>`:`<div class="card mu" style="margin-top:10px">${window.PHAves?"Pulsa «Elegir mi carpeta AVES» y marca tu carpeta (solo una vez). La app lee las fotos y, cada vez que pulses «Actualizar», añade solo las nuevas.":"Pulsa «Cargar fotos de AVES», entra en tu carpeta AVES y selecciona todas las fotos (en el selector, arriba a la derecha ⋮ → «Seleccionar todo»)."} La app solo las <b>lee</b>: no borra, edita ni escribe nada en tu carpeta. Guarda una copia reducida de cada foto dentro de la app.</div>`}
   <small class="mu" style="display:block;margin-top:12px">Lista de especies y nombres: eBird/Clements (datos de WingDex). «Rareza» automática: especie poco habitual en Huelva según eBird; es orientativa y puedes cambiarla. Las fotos de esta lista no entran en la copia de seguridad.</small>`+viOverlay()}
 window.viFiltra=()=>{const g=document.getElementById("vgrid");if(!g)return;const t=nmz(VI.q.trim());g.innerHTML=viSp().filter(s=>(!t||nmz(viName(s.sp)).includes(t)||nmz(s.sp.sci||"").includes(t))&&(VI.flt!=="rar"||viRare(s))&&(VI.flt!=="otras"||s.sp.custom)).map(s=>viCard(s,viRare(s))).join("")};
 function rarezas(){
