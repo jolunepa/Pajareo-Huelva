@@ -129,10 +129,10 @@ F.identify=async function(rgba,w,h,loc,month,topK){
   const pBird=sigm(CAL.pa*logit(sigm(dot/norm+CAL.bias))+CAL.pb);
   const sims=new Float32Array(F.n),t=F.text;
   for(let s=0;s<F.n;s++){const b=s*EMB;let a=0,c=0,d2=0,e=0;for(let i=0;i<EMB;i+=4){a+=t[b+i]*emb[i];c+=t[b+i+1]*emb[i+1];d2+=t[b+i+2]*emb[i+2];e+=t[b+i+3]*emb[i+3]}sims[s]=(a+c+d2+e)/norm}
-  const K=25,bi=[],bv=[];let worst=-Infinity;
-  for(let s=0;s<F.n;s++){const v=sims[s];if(bi.length===K&&v<=worst)continue;let p=bi.length;while(p>0&&bv[p-1]<v)p--;bi.splice(p,0,s);bv.splice(p,0,v);if(bi.length>K){bi.pop();bv.pop()}worst=bv[bv.length-1]}
+  const K=25,bi=[],bv=[];let worst=-Infinity,allBest=-Infinity;const AL=F.allow||null;
+  for(let s=0;s<F.n;s++){const v=sims[s];if(v>allBest)allBest=v;if(AL&&!AL[s])continue;if(bi.length===K&&v<=worst)continue;let p=bi.length;while(p>0&&bv[p-1]<v)p--;bi.splice(p,0,s);bv.splice(p,0,v);if(bi.length>K){bi.pop();bv.pop()}worst=bv[bv.length-1]}
   const sc=rank(bi.map((i,k)=>({idx:i,sim:bv[k]})),F.occ,loc,month),pr=softmax(sc);
-  return{pBird,esAve:pBird>=CAL.thr,res:sc.slice(0,topK||5).map((s,i)=>({idx:s.idx,conf:pBird*pr[i],logP:s.logP}))};
+  return{pBird,esAve:pBird>=CAL.thr,gap:AL&&bv.length?allBest-bv[0]:0,res:sc.slice(0,topK||5).map((s,i)=>({idx:s.idx,conf:pBird*pr[i],logP:s.logP}))};
 };
 
 /* Solo taxonomía + prior de presencia (sin el modelo de imagen): para "aves de la zona" */
