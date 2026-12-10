@@ -277,6 +277,14 @@ jobs:
                                     }
                                     @JavascriptInterface
                                     public double enviado() { return (double) getSharedPreferences("ph_sos", 0).getLong("env", 0); }
+                                    @JavascriptInterface
+                                    public void ajustes() {
+                                        try {
+                                            Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                            startActivity(i);
+                                        } catch (Exception e) { }
+                                    }
                                 }, "PHSos");
                   } catch (Exception e) { }
               }

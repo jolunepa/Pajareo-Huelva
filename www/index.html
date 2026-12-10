@@ -378,8 +378,13 @@ function soMode(){const m=soCfg().m;if(m==="wa"||m==="sms")return m;return soNat
 function soRes(t){SO.res=t;try{localStorage.setItem("ph_sos_res",JSON.stringify({t:Date.now(),x:t}))}catch(e){}const e=document.getElementById("sosr");if(e)e.textContent=t}
 try{const q=JSON.parse(localStorage.getItem("ph_sos_res"));if(q)SO.res=q.x+" ("+soHace(q.t)+")"}catch(e){}
 const soSmsAbrir=(nums,msg)=>{location.href="sms:"+nums.join(",")+"?body="+encodeURIComponent(msg)};
-window.soPedirSms=async()=>{if(!soNat()||soPerm())return true;try{PHSos.pedir()}catch(e){}for(let i=0;i<60&&!soPerm();i++)await soEsp(500);return soPerm()};
-window.soMetodo=async m=>{const c=soCfg();c.m=m;keep();render();if(m==="auto"){if(!await soPedirSms())toast("Sin permiso de SMS: no podré enviar solo")}if(c.hasta)soArmar()};
+function soAyuda(){if(document.getElementById("soay"))return;const el=document.createElement("div");el.id="soay";el.style.cssText="position:fixed;inset:0;z-index:99998;background:#000b;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto";
+  el.innerHTML='<div class="card" style="max-width:360px;width:100%"><b style="font-size:18px">Falta un permiso</b><div class="mu" style="font-size:13px;margin:6px 0 10px">Android bloquea el permiso de SMS en las apps que no vienen de Play Store. Se desbloquea una sola vez:</div><ol style="margin:0 0 10px 18px;padding:0;font-size:14px;line-height:1.5"><li>Pulsa el botón de abajo: se abre la pantalla de la app.</li><li>Arriba a la derecha pulsa los <b>tres puntitos ⋮</b> y elige <b>«Permitir ajustes restringidos»</b>.</li><li>Entra en <b>Permisos → SMS</b> y marca <b>Permitir</b>.</li><li>Vuelve aquí: se cerrará sola esta ventana.</li></ol><button class="b" id="soay1">⚙️ Abrir ajustes de Pajareo</button><button class="chip" style="width:100%;margin-top:8px" id="soay2">Cerrar (usaré «Abrir el SMS»)</button></div>';
+  document.body.appendChild(el);const fin=()=>{clearInterval(iv);el.remove()};
+  const iv=setInterval(()=>{if(soPerm()){fin();toast("✅ Permiso de SMS concedido");soCfg().m="auto";keep();if(soCfg().hasta)soArmar();if(tab==="sos")render()}},1000);
+  document.getElementById("soay1").onclick=()=>{try{PHSos.ajustes()}catch(e){toast("Abre Ajustes → Aplicaciones → Pajareo")}};document.getElementById("soay2").onclick=fin}
+window.soPedirSms=async()=>{if(!soNat()||soPerm())return true;try{PHSos.pedir()}catch(e){}for(let i=0;i<20&&!soPerm();i++)await soEsp(500);if(!soPerm())soAyuda();return soPerm()};
+window.soMetodo=async m=>{const c=soCfg();c.m=m;keep();render();if(m==="auto"){await soPedirSms()}if(c.hasta)soArmar()};
 function soArmar(){if(!soNat()||soMode()!=="auto"||!soPerm())return;const c=soCfg();if(!c.hasta||!c.c.length)return;try{PHSos.armar(c.hasta+120000,JSON.stringify(c.c.map(x=>soNum(x.t))),c.nom||"un compañero")}catch(e){}}
 function soCancelaNat(){try{PHSos.cancelar()}catch(e){}}
 function soWaMenu(nums,msg){const el=document.createElement("div");el.style.cssText="position:fixed;inset:0;z-index:99998;background:#000b;display:flex;align-items:center;justify-content:center;padding:20px";
