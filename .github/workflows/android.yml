@@ -406,7 +406,15 @@ jobs:
                           android.graphics.Bitmap f = android.graphics.Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), mx, true);
                           java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                           f.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, bo);
-                          r.put("w", f.getWidth());
+                                    if (android.os.Build.VERSION.SDK_INT >= 24) {
+                              try {
+                                  java.io.InputStream y = getContentResolver().openInputStream(d);
+                                  String dt = new android.media.ExifInterface(y).getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL);
+                                  y.close();
+                                  if (dt != null) r.put("dt", dt);
+                              } catch (Exception e) { }
+                          }
+                r.put("w", f.getWidth());
                           r.put("h", f.getHeight());
                           r.put("b", Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
                           if (f != bm) f.recycle();

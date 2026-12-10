@@ -626,7 +626,7 @@ window.viCargar=async files=>{
     try{const bm=await createImageBitmap(file),sc=Math.min(1,800/Math.max(bm.width,bm.height)),w=Math.max(1,Math.round(bm.width*sc)),h=Math.max(1,Math.round(bm.height*sc));
       const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(bm,0,0,w,h);bm.close&&bm.close();
       const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",0.82));if(!blob)throw new Error("sin imagen");
-      const o={id,name:file.name,ts:file.lastModified||Date.now(),w,h,thumb:blob,sp:null};await viPut(o);VI.fotos.push(o);n++}
+      const o={id,name:file.name,ts:file.lastModified||Date.now(),w,h,thumb:blob,sp:null,mo:await viExifMes(file)};await viPut(o);VI.fotos.push(o);n++}
     catch(err){VI.msg="No pude leer: "+file.name}
   }
   VI.busy=false;VI.msg=n+" fotos añadidas"+(dup?" ("+dup+" ya estaban)":"");viTax();VI.view=VI.fotos.some(f=>!f.sp)?"pend":"list";render();if(n&&VI_AUTO)viAsigAuto()};
@@ -649,30 +649,44 @@ window.viAct=async auto=>{
   for(let i=0;i<nuevas.length;i++){const x=nuevas[i];viSet("Preparando "+(i+1)+" de "+nuevas.length+"…");
     const r=await avAsk("F"+x.d,()=>PHAves.leer(x.d),60000);
     if(!r||!r.b){mal++;continue}
-    try{const blob=await (await fetch("data:image/jpeg;base64,"+r.b)).blob();const o={id:x.n+"|"+x.s+"|"+x.m,name:x.n,ts:x.m||Date.now(),w:r.w,h:r.h,thumb:blob,sp:null};await viPut(o);VI.fotos.push(o);n++}catch(e){mal++}}
+    try{const blob=await (await fetch("data:image/jpeg;base64,"+r.b)).blob();const o={id:x.n+"|"+x.s+"|"+x.m,name:x.n,ts:x.m||Date.now(),w:r.w,h:r.h,thumb:blob,sp:null,mo:(r.dt&&parseInt(String(r.dt).slice(5,7),10))||0};await viPut(o);VI.fotos.push(o);n++}catch(e){mal++}}
   VI.busy=false;VI.last=Date.now();
   const hora=new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
   VI.msg=n?(n+(n===1?" foto nueva añadida":" fotos nuevas añadidas")+(mal?" ("+mal+" sin poder leer)":"")):(mal?"No pude leer "+mal+" fotos nuevas.":"Todo al día ✓ ("+L.a.length+" fotos en la carpeta, comprobado a las "+hora+")");
   if(n){viTax();VI.view=VI.fotos.some(f=>!f.sp)?"pend":"list"}
   render();if(n&&VI_AUTO)viAsigAuto()};
-const VI_AUTO=false; /* José Antonio asigna las aves él mismo; la asignación automática queda apagada */
+const VI_AUTO=true,VI_MIN=0.90; /* asigna sola solo si está muy segura (≥90 %), el ave es de aquí y se ve un ave */
 /* --- Asignación automática: la app pone sola el ave más probable en cada foto; luego José Antonio revisa --- */
-async function viIdentR(f,k){
+/* Mes real de disparo: se lee del EXIF de la foto (DateTimeOriginal). Si no hay, no se usa el mes. */
+async function viExifMes(file){try{const buf=await file.slice(0,262144).arrayBuffer(),v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return 0;
+  let o=2;while(o+4<v.byteLength){const m=v.getUint16(o),l=v.getUint16(o+2);if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){const t=o+10,le=v.getUint16(t)===0x4949,g16=x=>v.getUint16(x,le),g32=x=>v.getUint32(x,le);
+      const ifd=(off,want)=>{const n=g16(t+off);for(let i=0;i<n;i++){const e=t+off+2+i*12;if(g16(e)===want)return{type:g16(e+2),cnt:g32(e+4),val:e+8}}return null};
+      const str=e=>{if(!e)return"";const p=e.cnt>4?t+g32(e.val):e.val;let s="";for(let i=0;i<Math.min(e.cnt,19);i++)s+=String.fromCharCode(v.getUint8(p+i));return s};
+      const ex=ifd(g32(t+4),0x8769);let d="";if(ex)d=str(ifd(g32(ex.val),0x9003))||str(ifd(g32(ex.val),0x9004));if(!d)d=str(ifd(g32(t+4),0x0132));
+      const mo=parseInt(d.slice(5,7),10);return mo>=1&&mo<=12?mo:0}
+    if((m&0xFF00)!==0xFF00)break;o+=2+l}}catch(e){}return 0}
+/* ¿Es un ave "de aquí"? = está en la lista de la SEO o aparece en Huelva y alrededores en los datos de presencia */
+function viLocal(i){const t=FOTO.tax[i];if(!t)return false;if(SEOL[t[1]])return true;const pm=viPmax();return !!(pm&&pm[i]>=0.002)}
+async function viIdentR(f,k,mes){
   await viTax();if(!await ftModelo())throw new Error(FOTO.err||"no se pudo preparar el modelo");
   const bm=await createImageBitmap(f.thumb),sc=Math.min(1,496/Math.min(bm.width,bm.height)),w=Math.max(1,Math.round(bm.width*sc)),h=Math.max(1,Math.round(bm.height*sc));
   const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(bm,0,0,w,h);bm.close&&bm.close();
-  const d=c.getContext("2d").getImageData(0,0,w,h).data,fe=new Date(f.ts||Date.now());
-  FOTO.allow=viMask();
-  try{const r=await FOTO.identify(d,w,h,{lat:37.26,lon:-6.94},fe.getMonth()+1,k||3);return{res:r.res.map(x=>({i:x.idx,c:x.conf})),gap:r.gap||0}}finally{FOTO.allow=null}}
+  const d=c.getContext("2d").getImageData(0,0,w,h).data;
+  FOTO.allow=null;
+  const r=await FOTO.identify(d,w,h,{lat:37.26,lon:-6.94},mes,k||12);return{res:r.res.map(x=>({i:x.idx,c:x.conf})),pBird:r.pBird}}
 window.viAsigAuto=async()=>{
   if(VI.sbusy)return;const P=VI.fotos.filter(f=>!f.sp);if(!P.length)return;
-  VI.sbusy=true;let ok=0,dudas=0,fuera=0,err="";
+  VI.sbusy=true;let ok=0,dudas=0,fuera=0,nobird=0,err="";
   try{
     for(let i=0;i<P.length;i++){const f=P[i];viSet("Asignando aves automáticamente: "+(i+1)+" de "+P.length+"… (déjala abierta)");
-      try{const r=await viIdentR(f,3);if(r.gap>0.02)fuera++;else if(r.res[0]&&r.res[0].c>=0.25){const x=FOTO.tax[r.res[0].i];f.sp={sci:x[1],es:x[2]||"",en:x[0]};f.au=Math.round(r.res[0].c*100)/100;f.alt=r.res.slice(1,3).map(y=>{const t=FOTO.tax[y.i];return{sci:t[1],es:t[2]||"",en:t[0],c:Math.round(y.c*100)/100}});await viPut(f);ok++}else dudas++}catch(e){dudas++}}
+      try{const r=await viIdentR(f,12,f.mo>0?f.mo:undefined),top=r.res[0];
+        if(r.pBird<0.5||!top)nobird++;
+        else if(!viLocal(top.i))fuera++;
+        else if(top.c<VI_MIN)dudas++;
+        else{const x=FOTO.tax[top.i];f.sp={sci:x[1],es:x[2]||"",en:x[0]};f.au=Math.round(top.c*100)/100;f.alt=r.res.slice(1).filter(y=>viLocal(y.i)).slice(0,2).map(y=>{const t=FOTO.tax[y.i];return{sci:t[1],es:t[2]||"",en:t[0],c:Math.round(y.c*100)/100}});await viPut(f);ok++}}catch(e){dudas++}}
   }catch(e){err=e.message||String(e)}
   VI.sbusy=false;
-  VI.msg=err?"No pude asignar automáticamente: "+err:ok+(ok===1?" foto asignada":" fotos asignadas")+" sola"+(ok===1?"":"s")+(fuera?" · "+fuera+" parecen de fuera de la lista SEO: las pones tú":"")+(dudas?" · "+dudas+" con poca seguridad quedan por asignar":"")+". Revisa las que lleven 🤖.";
+  VI.msg=err?"No pude asignar automáticamente: "+err:ok+(ok===1?" foto asignada":" fotos asignadas")+" sola"+(ok===1?"":"s")+(fuera?" · "+fuera+" parecen de fuera de España o no estoy segura: las pones tú":"")+(nobird?" · "+nobird+" sin ave clara":"")+(dudas?" · "+dudas+" con poca seguridad: te las dejo para ti":"")+". Revisa las que lleven 🤖.";
   if(!err&&ok&&tab==="vida"){VI.view=VI.fotos.some(f=>!f.sp)&&!VI.fotos.some(f=>f.sp)?"pend":"list";VI.flt=VI.fotos.some(f=>f.au!=null)?"rev":VI.flt}
   render()};
 const viRev=s=>s.fotos.some(f=>f.au!=null);
@@ -710,7 +724,7 @@ window.viAsig=async(sid,i)=>{sid=viD(sid);const s=viSeries().find(x=>x.id===sid)
 window.viOtra=async sid=>{sid=viD(sid);const s=viSeries().find(x=>x.id===sid);if(!s)return;const fs=s.items.filter(f=>VI.pick[f.id]!==false);if(!fs.length){toast("Marca al menos una foto");return}
   const n=(prompt("Nombre del ave (no está en la lista):")||"").trim().slice(0,60);if(!n)return;await viAsigFotos(fs,{sci:"",es:n,en:"",custom:true});fs.forEach(f=>delete VI.pick[f.id]);if(!viSeries().length)VI.view="list";render()};
 async function viSugiere(sid){const s=viSeries().find(x=>x.id===sid);if(!s)return;const f=s.items.find(f=>VI.pick[f.id]!==false)||s.items[0];
-  VI.sug[sid]=(await viIdentR(f,3)).res}
+  const r=(await viIdentR(f,12,f.mo>0?f.mo:undefined)).res,l=r.filter(x=>viLocal(x.i));VI.sug[sid]=(l.length?l:r).slice(0,3)}
 window.viSug1=async sid=>{sid=viD(sid);if(VI.sbusy)return;VI.sbusy=true;VI.msg="Analizando…(la primera vez tarda unos segundos)";render();try{await viSugiere(sid);VI.msg=""}catch(e){VI.msg="No se pudo sugerir: "+(e.message||e)}VI.sbusy=false;render()};
 window.viSugAll=async()=>{if(VI.sbusy)return;VI.sbusy=true;const L=viSeries();for(let k=0;k<L.length;k++){VI.msg="Analizando serie "+(k+1)+" de "+L.length+"…";const e=document.getElementById("vmsg");if(e)e.textContent=VI.msg;try{await viSugiere(L[k].id)}catch(err){VI.msg="No se pudo sugerir: "+(err.message||err);break}}if(VI.msg.startsWith("Analizando"))VI.msg="";VI.sbusy=false;render()};
 window.viVer=k=>{VI.sel=viD(k);VI.view="list";render();window.scrollTo(0,0)};
