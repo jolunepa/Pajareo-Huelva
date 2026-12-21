@@ -606,6 +606,39 @@ async function buscaAct(manual){
 window.buscaAct=buscaAct;
 window.instalaAct=()=>{if(UP.nuevo)avisoAct(Object.assign({manual:true},UP.nuevo))};
 setTimeout(()=>buscaAct(false),3000);
+/* ===== Avisos del grupo: mensaje informativo que lee AVISO.json de GitHub y muestra una sola vez por aviso ===== */
+function mostrarAviso(a,vistos,n){
+  if(document.getElementById("avmsg"))return;
+  const g=document.getElementById("gate"),oc=document.getElementById("avact");
+  if((g&&g.style.display!=="none")||oc){if((n||0)<40)setTimeout(()=>mostrarAviso(a,vistos,(n||0)+1),1500);return}
+  const d=document.createElement("div");d.id="avmsg";
+  d.style.cssText="position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:24px;z-index:99997";
+  d.innerHTML='<div style="background:linear-gradient(#2e8b3d22,#2e8b3d22),var(--card);color:var(--tx);border:2px solid var(--ac);border-radius:12px;padding:16px;width:100%;max-width:340px;max-height:88vh;overflow:auto;text-align:center;box-shadow:0 8px 30px #0006">'
+   +'<img src="icon-gate.png" alt="" style="width:56px;height:56px;border-radius:14px;display:block;margin:0 auto;box-shadow:0 2px 8px #0003">'
+   +'<h2 style="margin:10px 0 2px;font-size:19px">'+esc(a.titulo||"Aviso")+'</h2>'
+   +(a.sub?'<div style="color:var(--mu);font-size:12.5px">'+esc(a.sub)+'</div>':'')
+   +'<div style="margin-top:12px;text-align:left;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:14px;font-size:14px;line-height:1.5"><div style="white-space:pre-wrap">'+esc(a.texto)+'</div></div>'
+   +'<div style="margin-top:14px"><button id="avmok" style="width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:8px;background:var(--ac);color:#fff">'+esc(a.boton||"Cerrar")+'</button></div></div>';
+  document.body.appendChild(d);
+  const fin=()=>{try{vistos.push(a.id);localStorage.setItem("ph_avisos",JSON.stringify(vistos.slice(-50)))}catch(e){}d.remove()};
+  d.querySelector("#avmok").onclick=fin;
+  d.addEventListener("click",e=>{if(e.target===d)fin()});
+}
+async function buscaAviso(){
+  try{
+    const r=await fetch("https://raw.githubusercontent.com/"+REPO+"/main/AVISO.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;
+    const a=await r.json();if(!a||!a.id||!a.texto)return;
+    const t=new Date(),hoy=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+    if((a.desde&&hoy<a.desde)||(a.hasta&&hoy>a.hasta))return;
+    let vistos=[];try{vistos=JSON.parse(localStorage.getItem("ph_avisos")||"[]")}catch(e){}
+    if(!Array.isArray(vistos))vistos=[];
+    if(vistos.includes(String(a.id))||vistos.includes(a.id))return;
+    a.id=String(a.id);mostrarAviso(a,vistos,0);
+  }catch(e){}
+}
+window.buscaAviso=buscaAviso;
+setTimeout(buscaAviso,4500);
+
 
 /* ===== Compartir / recibir localizaciones ===== */
 const WEB="https://jolunepa.github.io/Pajareo-Huelva/l.html";
