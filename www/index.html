@@ -620,6 +620,14 @@ function mostrarAviso(a,vistos,n){
    +'<div style="margin-top:12px;text-align:left;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:14px;font-size:14px;line-height:1.5"><div style="white-space:pre-wrap">'+esc(a.texto)+'</div></div>'
    +'<div style="margin-top:14px"><button id="avmok" style="width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:8px;background:var(--ac);color:#fff">'+esc(a.boton||"Cerrar")+'</button></div></div>';
   document.body.appendChild(d);
+  if(a.avisar!==false&&/Android/i.test(navigator.userAgent)){
+    try{if(navigator.vibrate)navigator.vibrate([250,120,250])}catch(e){}
+    try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){const c=new AC();
+      c.resume().then(()=>{if(c.state!=="running"){c.close();return}
+        [[880,0],[1320,.18]].forEach(([f,t0])=>{const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=f;o.connect(g);g.connect(c.destination);
+          const t=c.currentTime+t0;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.start(t);o.stop(t+.5)});
+        setTimeout(()=>{try{c.close()}catch(e){}},1200)}).catch(()=>{try{c.close()}catch(e){}})}}catch(e){}
+  }
   const fin=()=>{try{vistos.push(a.id);localStorage.setItem("ph_avisos",JSON.stringify(vistos.slice(-50)))}catch(e){}d.remove()};
   d.querySelector("#avmok").onclick=fin;
   d.addEventListener("click",e=>{if(e.target===d)fin()});
